@@ -42,6 +42,7 @@ interface Candidate {
     job_function?: string;
     photo?: string;
     linkedin?: string;
+    age_source?: string | null;
     created_date: string;
     modify_date: string;
     experiences: Experience[];
@@ -50,11 +51,13 @@ interface Candidate {
 interface AgingCandidateTableProps {
     candidates: Candidate[];
     loading: boolean;
-    selectedIds: string[];
-    onSelectAll: (checked: boolean) => void;
-    onSelectOne: (id: string, checked: boolean) => void;
+    selectedIds?: string[];
+    onSelectAll?: (checked: boolean) => void;
+    onSelectOne?: (id: string, checked: boolean) => void;
     onDelete?: () => void;
     onRefresh?: () => void;
+    /** Hide the select checkboxes and the Refresh/Delete action bar (view-only list). */
+    hideSelection?: boolean;
 }
 
 function sortExperiences(exps: Experience[]) {
@@ -76,7 +79,7 @@ function sortExperiences(exps: Experience[]) {
     });
 }
 
-const CandidateRow = ({ candidate, selected, onSelect }: { candidate: Candidate, selected: boolean, onSelect: (c: boolean) => void }) => {
+const CandidateRow = ({ candidate, selected, onSelect, hideSelection }: { candidate: Candidate, selected: boolean, onSelect: (c: boolean) => void, hideSelection?: boolean }) => {
     const [expanded, setExpanded] = useState(false);
     const sortedExperiences = sortExperiences(candidate.experiences);
     const latestExp = sortedExperiences.find(e => e.is_primary_current === true)
@@ -86,9 +89,11 @@ const CandidateRow = ({ candidate, selected, onSelect }: { candidate: Candidate,
     return (
         <>
             <TableRow className={cn("hover:bg-slate-50/80 transition-colors", expanded && "bg-slate-50/50", selected && "bg-indigo-50/30")}>
-                <TableCell className="w-[40px]">
-                    <Checkbox checked={selected} onCheckedChange={onSelect} />
-                </TableCell>
+                {!hideSelection && (
+                    <TableCell className="w-[40px]">
+                        <Checkbox checked={selected} onCheckedChange={onSelect} />
+                    </TableCell>
+                )}
                 <TableCell className="w-[40px]">
                     <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => setExpanded(!expanded)}>
                         {expanded ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
@@ -183,7 +188,7 @@ const CandidateRow = ({ candidate, selected, onSelect }: { candidate: Candidate,
     );
 };
 
-export function AgingCandidateTable({ candidates, loading, selectedIds, onSelectAll, onSelectOne, onDelete, onRefresh }: AgingCandidateTableProps) {
+export function AgingCandidateTable({ candidates, loading, selectedIds = [], onSelectAll, onSelectOne, onDelete, onRefresh, hideSelection }: AgingCandidateTableProps) {
     if (loading) return <div className="p-8 text-center text-slate-400">Loading candidates...</div>;
     if (candidates.length === 0) return <div className="p-20 text-center text-slate-400 border border-dashed rounded-lg bg-slate-50">No candidates found in this category.</div>;
 
@@ -192,7 +197,7 @@ export function AgingCandidateTable({ candidates, loading, selectedIds, onSelect
     return (
         <div className="bg-white rounded-lg border shadow-sm overflow-hidden flex flex-col">
             {/* Action Bar */}
-            {selectedIds.length > 0 && (
+            {!hideSelection && selectedIds.length > 0 && (
                 <div className="bg-indigo-50 px-4 py-2 flex items-center justify-between border-b border-indigo-100 animate-in slide-in-from-top-2">
                     <span className="text-sm font-medium text-indigo-700">{selectedIds.length} Selected</span>
                     <div className="flex gap-2">
@@ -209,7 +214,9 @@ export function AgingCandidateTable({ candidates, loading, selectedIds, onSelect
             <Table>
                 <TableHeader className="bg-slate-50/80">
                     <TableRow>
-                        <TableHead className="w-[40px]"><Checkbox checked={allSelected} onCheckedChange={(c) => onSelectAll(!!c)} /></TableHead>
+                        {!hideSelection && (
+                            <TableHead className="w-[40px]"><Checkbox checked={allSelected} onCheckedChange={(c) => onSelectAll?.(!!c)} /></TableHead>
+                        )}
                         <TableHead className="w-[40px]"></TableHead>
                         <TableHead>Candidate</TableHead>
                         <TableHead>Status</TableHead>
@@ -223,7 +230,8 @@ export function AgingCandidateTable({ candidates, loading, selectedIds, onSelect
                             key={candidate.candidate_id}
                             candidate={candidate}
                             selected={selectedIds.includes(candidate.candidate_id)}
-                            onSelect={(c) => onSelectOne(candidate.candidate_id, c)}
+                            onSelect={(c) => onSelectOne?.(candidate.candidate_id, c)}
+                            hideSelection={hideSelection}
                         />
                     ))}
                 </TableBody>

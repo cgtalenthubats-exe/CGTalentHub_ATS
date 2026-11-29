@@ -2,6 +2,7 @@
 
 import { adminAuthClient } from "@/lib/supabase/admin";
 import { triggerCandidateRefresh } from "./n8n-actions";
+import { getEffectiveAge } from "@/lib/date-utils";
 
 function monthsSince(dateString: string | null): number {
     if (!dateString) return 0;
@@ -85,6 +86,74 @@ export async function getPendingJRs() {
         return { success: true, data: processed };
     } catch (err: any) {
         console.error("Error fetching Pending JRs:", err);
+        return { success: false, error: err.message };
+    }
+}
+
+// Candidates in a JR whose own profile is stale (>= 6 months) — the same set that
+// "Refresh Candidates" sends to n8n. Shaped for <AgingCandidateTable />.
+export async function getStaleJRCandidates(jrId: string) {
+    try {
+        const client = adminAuthClient as any;
+
+        const { data: linked, error: linkError } = await client
+            .from('jr_candidates')
+            .select('candidate_id')
+            .eq('jr_id', jrId);
+        if (linkError) throw linkError;
+
+        const ids: string[] = Array.from(new Set<string>((linked || []).map((c: any) => c.candidate_id).filter(Boolean)));
+        if (ids.length === 0) return { success: true, data: [] };
+
+        const CHUNK = 50;
+        const profiles: any[] = [];
+        for (let i = 0; i < ids.length; i += CHUNK) {
+            const { data, error } = await client
+                .from('Candidate Profile')
+                .select('*')
+                .in('candidate_id', ids.slice(i, i + CHUNK));
+            if (error) throw error;
+            profiles.push(...(data || []));
+        }
+
+        // Same rule as getPendingJRs / refreshJRCandidates: modify_date, else created_date
+        const stale = profiles.filter(p => monthsSince(p.modify_date || p.created_date || null) >= 6);
+        if (stale.length === 0) return { success: true, data: [] };
+
+        const staleIds: string[] = stale.map(p => p.candidate_id);
+        const experiences: any[] = [];
+        for (let i = 0; i < staleIds.length; i += CHUNK) {
+            const { data, error } = await client
+                .from('candidate_experiences')
+                .select('*')
+                .in('candidate_id', staleIds.slice(i, i + CHUNK))
+                .order('start_date', { ascending: false });
+            if (error) throw error;
+            experiences.push(...(data || []));
+        }
+
+        const expByCandidate = new Map<string, any[]>();
+        for (const e of experiences) {
+            const list = expByCandidate.get(e.candidate_id) || [];
+            list.push(e);
+            expByCandidate.set(e.candidate_id, list);
+        }
+
+        const result = stale
+            .map(p => ({
+                ...p,
+                age: p.age || getEffectiveAge(p.date_of_birth, p.year_of_bachelor_education),
+                experiences: expByCandidate.get(p.candidate_id) || [],
+            }))
+            // Oldest profile first
+            .sort((a, b) =>
+                new Date(a.modify_date || a.created_date || 0).getTime() -
+                new Date(b.modify_date || b.created_date || 0).getTime()
+            );
+
+        return { success: true, data: result };
+    } catch (err: any) {
+        console.error("Error fetching stale JR candidates:", err);
         return { success: false, error: err.message };
     }
 }

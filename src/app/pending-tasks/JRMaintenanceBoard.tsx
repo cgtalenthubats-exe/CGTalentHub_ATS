@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RefreshCw, MapPin, Building, Calendar, AlertTriangle, Search, ExternalLink, ArrowUpDown, ArrowUp, ArrowDown, Briefcase, Layers, ClipboardList, CheckCircle2 } from "lucide-react";
-import { getPendingJRs, refreshJRCandidates } from "@/app/actions/pending-tasks-actions";
+import { RefreshCw, MapPin, Building, Calendar, AlertTriangle, Search, ExternalLink, ArrowUpDown, ArrowUp, ArrowDown, Briefcase, Layers, ClipboardList, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
+import { getPendingJRs, refreshJRCandidates, getStaleJRCandidates } from "@/app/actions/pending-tasks-actions";
+import { AgingCandidateTable } from "@/components/reports/AgingCandidateTable";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
@@ -44,6 +45,28 @@ export default function JRMaintenanceBoard() {
     const [selectedPositions, setSelectedPositions] = useState<string[]>([]);
     const [selectedAging, setSelectedAging] = useState<string[]>([]);
     const [confirmJr, setConfirmJr] = useState<any | null>(null);
+    // Expandable "over 6 months" candidate list per JR (fetched lazily, cached until reload/refresh)
+    const [expandedJrId, setExpandedJrId] = useState<string | null>(null);
+    const [staleByJr, setStaleByJr] = useState<Record<string, any[]>>({});
+    const [loadingStaleJr, setLoadingStaleJr] = useState<string | null>(null);
+
+    async function toggleStaleList(jrId: string) {
+        if (expandedJrId === jrId) {
+            setExpandedJrId(null);
+            return;
+        }
+        setExpandedJrId(jrId);
+        if (staleByJr[jrId]) return;
+        setLoadingStaleJr(jrId);
+        const res = await getStaleJRCandidates(jrId);
+        if (res.success) {
+            setStaleByJr(prev => ({ ...prev, [jrId]: res.data as any[] }));
+        } else {
+            toast.error(`Failed to load candidates: ${res.error}`);
+            setExpandedJrId(null);
+        }
+        setLoadingStaleJr(null);
+    }
 
     const uniqueBUs = Array.from(new Set(jrs.map(jr => jr.bu).filter(Boolean))).sort() as string[];
     const uniqueSubBUs = Array.from(new Set(jrs.map(jr => jr.sub_bu).filter(Boolean))).sort() as string[];
@@ -182,6 +205,8 @@ export default function JRMaintenanceBoard() {
             loading: "Triggering candidate refresh and updating aging...",
             success: (data) => {
                 if (data.success) {
+                    setStaleByJr(prev => { const { [jrId]: _drop, ...rest } = prev; return rest; });
+                    setExpandedJrId(prev => (prev === jrId ? null : prev));
                     loadData(); // Reload to reflect new aging
                     return `Successfully refreshed ${data.count} candidates!`;
                 }
@@ -331,8 +356,10 @@ export default function JRMaintenanceBoard() {
                         <tbody className="divide-y divide-slate-100">
                             {sortedJrs.map((jr) => {
                                 const isStale = jr.agingMonths >= 6;
+                                const isExpanded = expandedJrId === jr.jr_id;
                                 return (
-                                    <tr key={jr.jr_id} className="hover:bg-slate-50 transition-colors group">
+                                    <React.Fragment key={jr.jr_id}>
+                                    <tr className="hover:bg-slate-50 transition-colors group">
                                         <td className="p-4">
                                             <Link 
                                                 href={`/requisitions/manage?jr_id=${jr.jr_id}`}
@@ -380,9 +407,24 @@ export default function JRMaintenanceBoard() {
                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
                                                         {jr.candidateUnder6}
                                                     </span>
-                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
-                                                        {jr.candidateOver6}
-                                                    </span>
+                                                    {jr.candidateOver6 > 0 ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleStaleList(jr.jr_id)}
+                                                            title="Show candidates over 6 months"
+                                                            className={cn(
+                                                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 hover:bg-amber-200 transition-colors cursor-pointer",
+                                                                isExpanded && "ring-2 ring-amber-400"
+                                                            )}
+                                                        >
+                                                            {jr.candidateOver6}
+                                                            {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                                                        </button>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                                                            {jr.candidateOver6}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             ) : (
                                                 <span className="text-slate-300 font-bold">-</span>
@@ -404,6 +446,22 @@ export default function JRMaintenanceBoard() {
                                             </Button>
                                         </td>
                                     </tr>
+                                    {isExpanded && (
+                                        <tr className="bg-slate-50/60">
+                                            <td colSpan={7} className="p-4">
+                                                <div className="mb-3 text-[10px] font-black uppercase tracking-widest text-amber-600">
+                                                    {jr.jr_id} · candidates with profile over 6 months
+                                                    {staleByJr[jr.jr_id] ? ` (${staleByJr[jr.jr_id].length})` : ""}
+                                                </div>
+                                                <AgingCandidateTable
+                                                    candidates={staleByJr[jr.jr_id] || []}
+                                                    loading={loadingStaleJr === jr.jr_id}
+                                                    hideSelection
+                                                />
+                                            </td>
+                                        </tr>
+                                    )}
+                                    </React.Fragment>
                                 );
                             })}
                             {filteredJrs.length === 0 && (
