@@ -1,5 +1,7 @@
 # ATS Assistant — แผนงาน
 
+> ⚠️ แผนเก่า (มี.ค. 2026) ไม่ได้ใช้แล้ว — ระบบจริงดู docs/mcp_connector_system.md
+
 ## Architecture
 
 ```

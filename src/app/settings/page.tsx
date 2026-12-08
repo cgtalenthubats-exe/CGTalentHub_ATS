@@ -7,7 +7,8 @@ import { ChangelogViewer } from "@/components/settings/changelog-viewer";
 import { AppGuidelines } from "@/components/settings/app-guidelines";
 import { StatusMasterSettings } from "@/components/settings/status-master-settings";
 import { AISettings } from "@/components/settings/ai-settings";
-import { Settings, Sliders, Webhook, Users, History, BookOpen, Tag, Sparkles, Beaker, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { AiConnectorGuide } from "@/components/settings/ai-connector-guide";
+import { Bot, Settings, Sliders, Webhook, Users, History, BookOpen, Tag, Sparkles, Beaker, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { Toaster } from "sonner";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import Link from "next/link";
@@ -94,6 +95,9 @@ export default function SettingsPage() {
                     <TabsTrigger value="ai-config" className="gap-2">
                         <Sparkles className="w-4 h-4" /> AI Configuration
                     </TabsTrigger>
+                    <TabsTrigger value="ai-connector" className="gap-2">
+                        <Bot className="w-4 h-4" /> AI Connector
+                    </TabsTrigger>
                     <TabsTrigger value="users" className="gap-2">
                         <Users className="w-4 h-4" /> Users
                     </TabsTrigger>
@@ -128,6 +132,10 @@ export default function SettingsPage() {
 
                 <TabsContent value="ai-config" className="space-y-4">
                     <AISettings />
+                </TabsContent>
+
+                <TabsContent value="ai-connector" className="space-y-4">
+                    <AiConnectorGuide />
                 </TabsContent>
 
                 <TabsContent value="users" className="space-y-4">

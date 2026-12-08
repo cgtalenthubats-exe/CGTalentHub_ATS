@@ -163,3 +163,4 @@ Logic: `cardinality(array) = 0` = ไม่ filter field นั้น, LEFT JOIN
 @docs/country_location_system.md
 @docs/primary_experience_system.md
 @docs/job_function_only_mode.md
+@docs/mcp_connector_system.md

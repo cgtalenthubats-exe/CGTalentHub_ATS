@@ -1,28 +1,20 @@
 import { createMcpHandler, getPublicOrigin } from "mcp-handler";
 import { tools } from "@/lib/mcp/tools";
 import { authenticateMcp } from "@/lib/mcp/auth";
+import { resolveActor, runWithActor } from "@/lib/mcp/context";
+import { SERVER_INSTRUCTIONS } from "@/lib/mcp/guide";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
-const INSTRUCTIONS =
-    "CG Talent Hub ATS (hospitality recruitment). Read-only tools. " +
-    "Start with search_candidates (needs >=1 filter; returns total + one page) and list_jrs; page with offset while has_more is true. " +
-    "Only call get_candidate_profile / get_jr for specific items you need, not in bulk. " +
-    "Search results include photo URLs and LinkedIn links. Candidate data is confidential PII.";
-
 const mcp = createMcpHandler(
     (server: any) => {
         for (const t of tools) {
-            server.registerTool(
-                t.name,
-                { ...(t.config as any), annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } },
-                t.handler as any,
-            );
+            server.registerTool(t.name, { ...(t.config as any), annotations: t.annotations }, t.handler as any);
         }
     },
-    { instructions: INSTRUCTIONS, serverInfo: { name: "cgats", version: "0.2.0" } } as any,
+    { instructions: SERVER_INSTRUCTIONS, serverInfo: { name: "cgats", version: "0.3.0" } } as any,
 );
 
 async function logToolCall(req: Request, who: string) {
@@ -49,7 +41,13 @@ async function handler(req: Request) {
         });
     }
     await logToolCall(req, auth.who);
-    return mcp(req);
+    // The shared static token has no person behind it → read-only. OAuth users can write (stamped with their name).
+    // Local testing only: let the static token act as a real user (never active in production builds).
+    const devAs = process.env.NODE_ENV === "development" && auth.who === "static-token" ? process.env.MCP_DEV_AS_EMAIL : undefined;
+    const actor = devAs
+        ? await resolveActor(devAs, req, true)
+        : await resolveActor(auth.who, req, auth.who !== "static-token");
+    return runWithActor(actor, () => mcp(req));
 }
 
 export { handler as GET, handler as POST, handler as DELETE };
