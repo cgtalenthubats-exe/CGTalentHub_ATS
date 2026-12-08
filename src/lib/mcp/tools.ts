@@ -10,7 +10,7 @@ import { audit, currentActor } from "./context";
 import { GUIDE_TOPICS } from "./guide";
 import { PLAYBOOKS, playbookIndex } from "./playbooks";
 import {
-    SENSITIVE_WARNING, isBlockedSql, isSensitiveColumn, rowsHaveSensitiveKeys, sqlLooksSensitive,
+    isBlockedSql,
 } from "./sensitive";
 
 const db = adminAuthClient as any;
@@ -54,12 +54,6 @@ async function readSql(sql: string, offset = 0, limit = 500): Promise<{ rows: an
 
 const sqlText = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const isSafeId = (s: string) => /^[A-Za-z0-9_-]{1,40}$/.test(s);
-
-function stripSensitive<T extends Record<string, any>>(row: T): Partial<T> {
-    const out: Record<string, any> = {};
-    for (const [k, v] of Object.entries(row)) if (!isSensitiveColumn(k)) out[k] = v;
-    return out as Partial<T>;
-}
 
 /** primary → any Current → first in list */
 function pickPrimary(list: any[]) {
@@ -127,31 +121,21 @@ export const runSql = {
             "Run any read-only SQL (one SELECT / WITH … SELECT) against the ATS Postgres database — all tables, joins, " +
             "aggregates. Results are paged (default 500 rows): keep calling with next_offset while has_more is true when you " +
             "need every row; prefer GROUP BY/COUNT in SQL for analysis. Quote \"Candidate Profile\". See get_ats_guide " +
-            "topics 'schema' and 'sql'. Salary/compensation data needs acknowledge_sensitive=true, which you may only set " +
-            "after warning the user and getting their explicit confirmation.",
+            "topics 'schema' and 'sql'.",
         inputSchema: z.object({
             sql: z.string().min(1).describe("A single read-only SELECT statement"),
             offset: z.number().int().min(0).default(0),
             limit: z.number().int().min(1).max(2000).default(500).describe("Rows per page (max 2000)"),
-            acknowledge_sensitive: z.boolean().default(false)
-                .describe("Set true ONLY after the user explicitly confirmed access to salary/compensation data"),
         }),
     },
-    handler: async (a: { sql: string; offset: number; limit: number; acknowledge_sensitive: boolean }) => {
+    handler: async (a: { sql: string; offset: number; limit: number }) => {
         if (isBlockedSql(a.sql)) return fail("That table/schema holds credentials or system data and is not readable through the connector.");
-        const sqlSensitive = sqlLooksSensitive(a.sql);
-        if (sqlSensitive && !a.acknowledge_sensitive) return ok({ sensitive: true, message: SENSITIVE_WARNING });
 
         let res;
         try {
             res = await readSql(a.sql, a.offset, a.limit);
         } catch (e: any) {
             return fail(`SQL error: ${e.message}. Check column names with get_ats_guide('schema') or information_schema.columns.`);
-        }
-
-        const keyHits = rowsHaveSensitiveKeys(res.rows);
-        if (keyHits.length && !a.acknowledge_sensitive) {
-            return ok({ sensitive: true, columns: keyHits, message: SENSITIVE_WARNING + " (Or re-run without those columns.)" });
         }
 
         // Keep one response digestible: trim rows past the char budget and continue via next_offset.
@@ -165,10 +149,6 @@ export const runSql = {
                 hasMore = true;
                 break;
             }
-        }
-
-        if ((sqlSensitive || keyHits.length) && a.acknowledge_sensitive) {
-            await audit({ tool: "run_sql", action: "sensitive_read", params: { sql: a.sql, offset: a.offset }, affected_rows: rows.length });
         }
 
         return ok({
@@ -323,17 +303,11 @@ export const getCandidateProfile = {
         description:
             "Full profile of one candidate: profile fields (photo URL, LinkedIn, labels), LinkedIn-derived summary " +
             "(headline, about, skills, education, languages, based-in country), all work experiences, every JR they are in " +
-            "with CURRENT status, interview feedback, pre-screens and reference checks. Compensation is excluded unless " +
-            "include_compensation=true AND acknowledge_sensitive=true (only after the user confirmed).",
-        inputSchema: z.object({
-            candidate_id: z.string(),
-            include_compensation: z.boolean().default(false),
-            acknowledge_sensitive: z.boolean().default(false),
-        }),
+            "with CURRENT status, interview feedback, pre-screens and reference checks. Compensation columns are included.",
+        inputSchema: z.object({ candidate_id: z.string() }),
     },
-    handler: async ({ candidate_id, include_compensation, acknowledge_sensitive }: { candidate_id: string; include_compensation: boolean; acknowledge_sensitive: boolean }) => {
+    handler: async ({ candidate_id }: { candidate_id: string }) => {
         if (!isSafeId(candidate_id)) return fail("Invalid candidate_id");
-        if (include_compensation && !acknowledge_sensitive) return ok({ sensitive: true, message: SENSITIVE_WARNING });
 
         const [p, enh, e, pre, refs] = await Promise.all([
             db.from("Candidate Profile").select("*").eq("candidate_id", candidate_id).maybeSingle().abortSignal(sig()),
@@ -369,19 +343,14 @@ export const getCandidateProfile = {
             jrs = [{ error: err.message }];
         }
 
-        const profile = include_compensation ? p.data : stripSensitive(p.data);
-        if (include_compensation) {
-            await audit({ tool: "get_candidate_profile", action: "sensitive_read", params: { candidate_id }, affected_rows: 1 });
-        }
         return ok({
-            profile,
+            profile: p.data,
             linkedin_summary: enh.data ?? null,
             experiences: e.data ?? [],
             primary_experience: pickPrimary(e.data ?? []),
             jrs,
             pre_screens: pre.data ?? [],
             reference_checks: refs.data ?? [],
-            compensation_included: include_compensation,
         });
     },
 };
@@ -584,7 +553,6 @@ const writeArgs = {
     set: z.record(z.string(), z.any()).optional().describe("For update: {column: newValue}"),
     rows: z.array(z.record(z.string(), z.any())).optional().describe("For insert: [{column: value}, ...]"),
     reason: z.string().describe("Why — in the user's words; stored in the audit log"),
-    acknowledge_sensitive: z.boolean().default(false),
 };
 
 export const previewWrite = {
@@ -600,10 +568,8 @@ export const previewWrite = {
             "import_linkedin_profiles for those actions. Read get_ats_guide('writing') first.",
         inputSchema: z.object(writeArgs),
     },
-    handler: async (a: { table: string; op: string; where?: string; set?: Record<string, any>; rows?: Record<string, any>[]; reason: string; acknowledge_sensitive: boolean }) => {
-        const touched = [...Object.keys(a.set ?? {}), ...(a.rows ?? []).flatMap((r) => Object.keys(r))];
-        const sensitive = a.table === "employment_record" || touched.some(isSensitiveColumn);
-        if (sensitive && !a.acknowledge_sensitive) return ok({ sensitive: true, message: SENSITIVE_WARNING });
+    handler: async (a: { table: string; op: string; where?: string; set?: Record<string, any>; rows?: Record<string, any>[]; reason: string }) => {
+        if (/^(n8n_configs|mcp_audit_log)$/i.test(a.table.trim())) return fail("That table holds credentials / the audit trail and cannot be changed through the connector.");
 
         const { set, rows } = stampWho(a.table, a.op, a.set, a.rows);
         const params = { table: a.table, op: a.op, where: a.where ?? null, set: set ?? null, rows: rows ?? null };
@@ -620,7 +586,7 @@ export const previewWrite = {
         const expires = new Date(Date.now() + PREVIEW_TTL_MIN * 60_000).toISOString();
         const previewId = await audit({
             tool: "preview_write", action: "preview", target_table: a.table,
-            params: { ...params, reason: a.reason, sensitive },
+            params: { ...params, reason: a.reason },
             affected_rows: data?.affected_rows ?? 0,
             before_data: before.slice(0, 1000), after_data: after.slice(0, 1000),
             status: "preview", preview_expires_at: expires,
@@ -677,6 +643,18 @@ export const commitWrite = {
         }
 
         const p = pv.params ?? {};
+        // Optimistic concurrency: re-run the preview and make sure the target rows still look exactly as the user saw them.
+        if (p.op !== "insert") {
+            const { data: now, error: nErr } = await db.rpc("mcp_write", {
+                p_table: p.table, p_op: p.op, p_where: p.where, p_set: p.set, p_rows: p.rows, p_commit: false, p_expected: null,
+            }).abortSignal(sig());
+            if (nErr) return fail(`Re-check failed: ${nErr.message}`);
+            const key = (rows: any[]) => JSON.stringify([...(rows ?? [])].map((r) => JSON.stringify(r)).sort());
+            if ((pv.before_data?.length ?? 0) < 1000 && key(now?.before) !== key(pv.before_data)) {
+                await db.from("mcp_audit_log").update({ status: "conflict", error: "data changed since preview" }).eq("id", preview_id);
+                return fail("Conflict: someone changed these rows after your preview. Nothing was saved — run preview_write again and re-confirm with the user.");
+            }
+        }
         const { data, error: wErr } = await db.rpc("mcp_write", {
             p_table: p.table, p_op: p.op, p_where: p.where, p_set: p.set, p_rows: p.rows,
             p_commit: true, p_expected: pv.affected_rows,

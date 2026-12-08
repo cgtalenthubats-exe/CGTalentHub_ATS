@@ -349,10 +349,66 @@ export const deleteCandidate = {
             }
             const { error: dErr } = await db.from("Candidate Profile").delete().eq("candidate_id", candidate_id);
             if (dErr) throw new Error(dErr.message);
+            // Remove the photo file too when it lives in our avatars bucket and belongs to this candidate.
+            const photoPath = String(prof.photo ?? "").match(/\/avatars\/([^?#]+)$/)?.[1];
+            if (photoPath && decodeURIComponent(photoPath).startsWith(candidate_id)) {
+                await db.storage.from("avatars").remove([decodeURIComponent(photoPath)]).catch(() => null);
+            }
             await audit({ tool: "delete_candidate", action: "write", target_table: "Candidate Profile", params: { candidate_id }, affected_rows: 1,
                 before_data: { "Candidate Profile": prof, ...related } });
             return ok({ deleted: true, ...summary, by: actor.label, note: "A full copy of the deleted rows is kept in mcp_audit_log." });
         }),
 };
 
-export const writeTools = [createJr, updateJr, deleteJr, createCandidate, updateCandidate, deleteCandidate];
+const IMAGE_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+export const setCandidatePhoto = {
+    name: "set_candidate_photo",
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    config: {
+        title: "Set a candidate's profile photo from an image URL",
+        description:
+            "Downloads a public image (jpg/png/webp, max 5 MB) — e.g. from a hotel website or news article — stores a permanent " +
+            "copy in our 'avatars' storage (same as uploading on the candidate page) and sets \"Candidate Profile\".photo. " +
+            "Use a direct image URL, not a web page. Make sure the picture is really this person. confirm=false shows the " +
+            "current vs new photo first. Images pasted into the chat cannot be sent here — the user uploads those on the web.",
+        inputSchema: z.object({
+            candidate_id: z.string(),
+            image_url: z.string().url(),
+            confirm: confirmField,
+        }),
+    },
+    handler: ({ candidate_id, image_url, confirm }: any) =>
+        run(async () => {
+            const actor = requireWrite();
+            const { data: prof, error } = await db.from("Candidate Profile").select("candidate_id,name,photo").eq("candidate_id", candidate_id).maybeSingle();
+            if (error) throw new Error(error.message);
+            if (!prof) throw new Error(`Candidate ${candidate_id} not found`);
+            if (!/^https:\/\//i.test(image_url)) throw new Error("Only https image URLs are accepted.");
+
+            const res = await fetch(image_url, { redirect: "follow", signal: AbortSignal.timeout(15_000) });
+            if (!res.ok) throw new Error(`Could not download the image (HTTP ${res.status}).`);
+            const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+            const ext = IMAGE_EXT[type];
+            if (!ext) throw new Error(`That URL is not a jpg/png/webp/gif image (content-type: ${type || "unknown"}). Use the direct image link.`);
+            const buf = Buffer.from(await res.arrayBuffer());
+            if (buf.length > MAX_PHOTO_BYTES) throw new Error(`Image is too large (${Math.round(buf.length / 1024)} KB, max 5 MB).`);
+
+            if (!confirm)
+                return ok({ preview: true, candidate_id, name: prof.name, current_photo: prof.photo ?? null, new_image: image_url,
+                    size_kb: Math.round(buf.length / 1024), next: "Show both pictures to the user; call again with confirm=true after they approve." });
+
+            const fileName = `${candidate_id}-${Date.now()}-photo.${ext}`;
+            const { error: upErr } = await db.storage.from("avatars").upload(fileName, buf, { contentType: type });
+            if (upErr) throw new Error("Upload failed: " + upErr.message);
+            const { data: pub } = db.storage.from("avatars").getPublicUrl(fileName);
+            const { error: uErr } = await db.from("Candidate Profile").update({ photo: pub.publicUrl, modify_date: new Date().toISOString() }).eq("candidate_id", candidate_id);
+            if (uErr) throw new Error(uErr.message);
+            await audit({ tool: "set_candidate_photo", action: "write", target_table: "Candidate Profile", params: { candidate_id, image_url },
+                affected_rows: 1, before_data: { photo: prof.photo }, after_data: { photo: pub.publicUrl } });
+            return ok({ updated: true, candidate_id, photo: pub.publicUrl, by: actor.label });
+        }),
+};
+
+export const writeTools = [createJr, updateJr, deleteJr, createCandidate, updateCandidate, deleteCandidate, setCandidatePhoto];

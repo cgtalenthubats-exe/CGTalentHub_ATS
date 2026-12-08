@@ -52,7 +52,7 @@ ${COMMON}`,
    conversions, leadership changes, expansions/closures, tourism and occupancy indicators, labour market and pay trends.
    Prefer primary sources (company releases, investor reports, government tourism data); date every number.
 3. Connect to our data: how many candidates we hold from the companies/brands involved (run_sql), our placements and
-   active JRs in that space (job_requisitions, employment_record — salary needs confirmation), org charts we have.
+   active JRs in that space (job_requisitions, employment_record), org charts we have.
 4. Output: short executive summary, key facts with sources, implications for recruitment (demand for which roles,
    which companies to target, talent risks), and suggested next actions (talent map, sourcing list, refresh).
 ${COMMON}`,
@@ -63,7 +63,7 @@ ${COMMON}`,
         body: `
 1. get_candidate_profile + run_sql for: all experiences, enhance text (headline, about, skills, education, languages),
    JR history with current statuses (latest status_log), interview_feedback, pre_screen_log, reference_checks,
-   labels. Compensation only after warning the user and getting confirmation.
+   labels and compensation.
 2. Career analysis: trajectory, tenure per role, brands/tiers, scope (property size, multi-property, region), gaps,
    moves between companies, international exposure.
 3. Web check: current role still correct? recent news, awards, interviews, appointments. Flag mismatches with our DB
@@ -88,7 +88,7 @@ ${COMMON}`,
         title: "Compensation benchmark",
         when: "User asks what a role pays / whether a budget or offer is competitive.",
         body: `
-1. This uses SENSITIVE data: warn the user and get confirmation before running salary queries (the tools enforce it).
+1. Clarify the role, level, property tier, location and whether a JR budget is involved.
 2. Internal data: "Candidate Profile".gross_salary_base_b_mth (+ bonus_mth months, allowances) for candidates in the
    cohort (position_keyword / level, star rating, country/region, current role), employment_record.base_salary for what
    we actually placed at, and the JR budget_min/max if a JR is given. Report n, median, P25–P75; drop obvious outliers
@@ -109,6 +109,20 @@ ${COMMON}`,
    in the list, missing feedback.
 4. Suggest next actions (approach X, chase HM feedback, source more for stage gaps) and offer to do them
    (update_jr_status / add_candidates_to_jr with preview, or a sourcing run).
+${COMMON}`,
+    },
+    "jr-intake": {
+        title: "Open a new JR (with JD)",
+        when: "User wants to open / create a JR, or needs a job description written.",
+        body: `
+1. Collect: position, BU (reuse an existing bu value), sub BU / property, New or Replacement (+ the JR it replaces),
+   request date, budget (THB/month) if known, must-haves, reporting line, location. Ask only for what is missing.
+2. Reference: run_sql for past JRs with a similar position_jr (job_description, budget, how they ended) and for our
+   placements in similar roles; check the web for the property / brand context and current market expectations.
+3. Draft the JD (summary, key responsibilities, requirements, nice-to-haves, what success looks like). Iterate with
+   the user until they are happy. Write in the language they want (often English for JDs).
+4. create_jr with confirm=false → show the preview → confirm=true after an explicit yes. Report the new jr_id.
+5. Offer the next step: executive-sourcing for the new JR (DB + web), then add_candidates_to_jr for the picks.
 ${COMMON}`,
     },
     "data-hygiene": {

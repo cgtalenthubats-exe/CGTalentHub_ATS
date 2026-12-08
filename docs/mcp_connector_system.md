@@ -2,6 +2,7 @@
 
 > อ่านก่อนทุกครั้งที่แตะ `/api/mcp`, `src/lib/mcp/*`, คู่มือ/playbook ของ AI หรือตาราง `mcp_audit_log`
 > v2 สร้างเมื่อ 2026-12-08 (branch `feat/mcp-v2`) ต่อจาก v1 (read-only, commits 598ebc7 / d7430fe)
+> v1.5 (commit 7d648bc, deploy แล้ว) = v1 + create/update/delete JR และ candidate — ใช้ทดสอบว่า ChatGPT Pro เขียนได้ → **ได้จริง**
 
 ---
 
@@ -12,11 +13,12 @@
 - **แกนหลักคือ "ความรู้":** AI ต้องเข้าใจโครงสร้าง DB ความเชื่อมโยง และนิยามธุรกิจ จึงจะช่วยงานได้และไม่บันทึกข้อมูลผิด
 - **ไม่แบ่งสิทธิ์:** user ที่อยู่ใน whitelist ทุกคนเป็น owner ความปลอดภัยมาจาก preview → user ตรวจ → confirm ไม่ได้มาจากการห้ามทำ
 - ทุกการเขียนต้องบันทึก **ชื่อ user + via AI** (`<real_name> (via AI · Claude)`)
-- **ข้อมูลเงินเดือน:** เปิดให้อ่านได้ แต่ AI ต้องเตือนและให้ user ยืนยันก่อนทุกครั้ง
+- **ข้อมูลเงินเดือน:** ไม่ใช่ข้อมูลลับสำหรับ user กลุ่มนี้ (recruiter เป็นผู้รับผิดชอบ) — ไม่มีการกั้นหรือเตือน (เปลี่ยนจากเดิม 2026-12-08)
 - **SQL อ่านอิสระ ไม่จำกัดแถว:** ใช้วิธีแบ่งหน้าส่งจนครบ และ AI แจ้ง user เมื่อข้อมูลเยอะ
 - **n8n ใช้แค่ 2 workflow:** `Candidate Refresh` และ `CSV Upload` (LinkedIn URL → Apify) ไม่ใช้ n8n สำหรับ web search, org chart, report หรือดึงข้อมูล DB
 - **Vercel `maxDuration` = 60s** สำหรับช่วง pilot
-- **user ทุกคนใช้ plan Pro (Claude + ChatGPT):** ChatGPT Pro ใช้ custom MCP ได้แค่อ่าน/fetch จึงต้องบันทึกผ่าน Claude
+- **user ทุกคนใช้ plan Pro (Claude + ChatGPT):** ทดสอบแล้ว 2026-12-08 ChatGPT Pro เรียก tool เขียนผ่าน MCP ของเราได้ (audit "via AI · ChatGPT") → ใช้ MCP ตัวเดียวทั้งสองฝั่ง ไม่ใช้ Supabase plugin (ข้าม auth/identity/n8n) และไม่ต้องทำลิงก์อนุมัติ
+- **หลักการ:** ให้ "ความรู้" กับ AI ใน guide แทนการสร้าง tool/ข้อห้ามเพิ่ม — สร้าง tool เฉพาะเมื่อมีสิ่งที่ AI ทำเองไม่ได้ (ยิง webhook, จองเลข ID, ดาวน์โหลดไฟล์เข้า storage, เทียบข้อมูลตอน commit)
 
 ## สถาปัตยกรรม
 
@@ -51,28 +53,34 @@ Claude.ai / ChatGPT  ──OAuth (Supabase Auth, Google login, whitelist user_pr
 | `src/lib/mcp/tools.ts` | tools ทั้งหมด |
 | `src/lib/mcp/guide.ts` | คู่มือ AI + `SERVER_INSTRUCTIONS` |
 | `src/lib/mcp/playbooks.ts` | playbooks |
-| `src/lib/mcp/sensitive.ts` | ตรวจจับข้อมูลเงินเดือน + block ตาราง credential |
+| `src/lib/mcp/write-tools.ts` | JR / candidate / photo tools (v1.5 + set_candidate_photo) |
+| `src/lib/mcp/sensitive.ts` | block ตาราง credential (เงินเดือนไม่กั้นแล้ว) |
 | `src/lib/mcp/skill.ts` + `src/app/api/mcp-skill/route.ts` | Claude Skill (zip ดาวน์โหลดได้เฉพาะ user ที่ login แล้ว) |
 | `src/components/settings/ai-connector-guide.tsx` | หน้า Settings → AI Connector (วิธีติดตั้ง + ปิดการ train) |
 | `supabase/migrations/20261208100000_mcp_v2_audit_and_sql.sql` | `mcp_audit_log`, `mcp_read_sql`, `mcp_write` |
 
-## Tools (15 ตัว)
+## Tools (22 ตัว)
 
 | Tool | ประเภท | หมายเหตุ |
 |---|---|---|
 | get_ats_guide, get_playbook | อ่าน | ความรู้ |
 | run_sql | อ่าน | SQL อิสระ, หน้าละ 500 แถว (สูงสุด 2000), ตัดที่ ~300k ตัวอักษรแล้วใช้ next_offset ต่อ |
 | search_candidates | อ่าน | engine เดียวกับ /ai-search-demo |
-| get_candidate_profile | อ่าน | ตัด compensation ออก ยกเว้น include_compensation + acknowledge_sensitive; status ปัจจุบันมาจาก status_log |
+| get_candidate_profile | อ่าน | รวม compensation; status ปัจจุบันมาจาก status_log |
 | list_jrs, get_jr | อ่าน | get_jr ใช้ status ล่าสุดจาก status_log (ไม่ใช้ temp_status) |
 | check_candidates_exist | อ่าน | กติกาเดียวกับ CSV upload (`find_duplicate_candidates`) |
 | preview_write | อ่าน (rollback) | ChatGPT ก็ preview ได้; เก็บ preview ใน audit log อายุ 30 นาที |
-| commit_write | เขียน | เฉพาะคนที่สร้าง preview; เช็คจำนวนแถวซ้ำ ถ้าไม่ตรงจะขึ้น Conflict |
+| commit_write | เขียน | เฉพาะคนที่สร้าง preview; ก่อนบันทึกเทียบแถวปัจจุบันกับตอน preview ทุกช่อง ถ้ามีคนแก้ระหว่างนั้น → Conflict ไม่บันทึก |
 | add_candidates_to_jr | เขียน | `confirm=false` = preview; มี blacklist/ซ้ำ check |
 | update_jr_status | เขียน | เขียน status_log; Successful Placement ทำผ่านเว็บเท่านั้น |
 | set_primary_experience | เขียน | ใช้ action เดิม |
 | refresh_candidates | เขียน + n8n | ไม่จำกัดจำนวน |
 | import_linkedin_profiles | เขียน + n8n | ใช้ `processCsvUpload` (ต้องมีชื่อ + LinkedIn) คืน candidate_id ใหม่ |
+| create_jr / update_jr / delete_jr | เขียน | ใช้ action ของเว็บ (เลข JR, webhook "Job Description Upload", closed_date); ลบไม่ได้ถ้ามี placement |
+| create_candidate / update_candidate / delete_candidate | เขียน | จองเลขผ่าน `reserve_candidate_ids`, เช็คซ้ำด้วย LinkedIn slug; ลบไม่ได้ถ้ามีประวัติ recruitment (JR, placement, ref, pre-screen, resume); ลบรูปใน avatars ด้วย |
+| set_candidate_photo | เขียน | ดาวน์โหลดรูปจาก URL (https, ≤5MB) → bucket `avatars` → ตั้ง photo |
+
+Experience / enhance profile แก้ผ่าน preview_write/commit_write โดย guide (`writing`) สอนกติกาของฟอร์มเว็บ: company_id จาก company_master, Current/Past, วันที่ 'M-YYYY', primary, note ของ country
 
 ## กติกาความปลอดภัยที่ฝังในโค้ด
 
@@ -81,15 +89,14 @@ Claude.ai / ChatGPT  ──OAuth (Supabase Auth, Google login, whitelist user_pr
 - **`mcp_read_sql`:** ห่อ query เป็น sub-select (ใส่ DML หรือหลายคำสั่งไม่ได้) และตั้ง `transaction_read_only=on` (function ที่ query เรียกก็เขียนไม่ได้)
 - **`mcp_write`:** รันเฉพาะตาราง public, ห้ามแตะ `mcp_audit_log`, update/delete ต้องมี WHERE และห้ามมี `;` ตอน preview รันจริงแล้ว rollback (ตัวแปร plpgsql ไม่ถูก rollback จึงได้ค่า before/after)
 - **function ทั้งสอง:** `execute` ได้เฉพาะ `service_role` (revoke จาก anon/authenticated แล้ว)
-- **block การอ่าน:** `n8n_configs`, `auth.*`, `vault.*`, `storage.objects`, `mcp_audit_log`
-- **ตรวจจับข้อมูลเงินเดือน** ทั้งจากข้อความ SQL และจากชื่อคอลัมน์ในผลลัพธ์ (จับ `SELECT *` ได้) ข้อจำกัด: ถ้า query ใช้ alias อ้อมอาจหลุดได้ แต่ทุกครั้งที่ ack มีบันทึกใน audit log
+- **block การอ่าน:** `n8n_configs`, `auth.*`, `vault.*`, `storage.objects`, `mcp_audit_log` · **block การเขียน:** `n8n_configs`, `mcp_audit_log`
 - **เติมคอลัมน์ who อัตโนมัติ:** ตอน insert (status_log, jr_candidates.added_by, reference_checks.checked_by ฯลฯ) และ `Candidate Profile.modify_date` ตอน update
 
 ## ข้อจำกัดที่รู้แล้ว
 
 - แต่ละ tool call ต้องเสร็จใน 60s (query หนักต้อง aggregate หรือแบ่งทำ)
 - refresh และ import ทำงาน async ใน n8n ผลจะตามมาภายหลัง
-- **ChatGPT Pro:** อ่าน + preview_write ได้ แต่ commit และ tools เขียนอื่นใช้ไม่ได้
+- **ChatGPT:** ใช้ได้บนเว็บเท่านั้น (ยังไม่รองรับแอปมือถือ); เพิ่ม tool ใหม่แล้วต้องกด refresh connector
 - **sandbox ของ client อาจโหลดรูปจาก Supabase ไม่ได้** (Claude ต้องอนุญาต domain, ChatGPT ไม่มี internet) แต่ artifact/HTML แสดงรูปได้
 - **ไม่มีปุ่ม undo:** ย้อนกลับเองจาก `mcp_audit_log.before_data`
 
@@ -102,10 +109,12 @@ Claude.ai / ChatGPT  ──OAuth (Supabase Auth, Google login, whitelist user_pr
   - preview_write → commit_write (ใช้ค่าเดิม ไม่มีอะไรเปลี่ยนจริง), commit ซ้ำถูกปฏิเสธ, conflict (MCP02)
   - preview ของ add_candidates_to_jr, update_jr_status (Placement ถูก block), refresh, import
 - **ยังไม่ได้กด `confirm=true` จริง** ใน add_candidates_to_jr / update_jr_status / set_primary_experience / refresh / import เพราะจะเปลี่ยนข้อมูลจริงหรือเสีย Apify credit แต่ทั้งหมดเรียก server action ตัวเดียวกับหน้าเว็บ
-- audit log มี 2 แถวจากการทดสอบ (id 1–2)
+- audit log: id 1–13 มาจากการทดสอบ (local + ChatGPT จริง id 6–9)
+- v2 local (2026-12-08): 22 tools, อ่านเงินเดือนได้, block n8n_configs ทั้งอ่าน/เขียน, insert experience → commit, Conflict เมื่อมีคนแก้แถวระหว่าง preview/commit, set_candidate_photo (preview + จริง + ปฏิเสธ URL ที่ไม่ใช่รูป), delete_candidate ลบ experience + ไฟล์รูป, playbook jr-intake
 
 ## งานต่อ / ไอเดีย
 
+- ~~ลิงก์อนุมัติสำหรับ ChatGPT~~ ไม่ต้องทำ (ChatGPT Pro เขียนได้)
 - **pilot:** ทดสอบกับ Claude.ai จริง 1–2 คน (OAuth + skill) แล้วปรับคู่มือตามคำถามที่ AI ตอบพลาด
 - หน้า admin สำหรับดู `mcp_audit_log`
 - export ไฟล์ใหญ่ฝั่ง server (ตัดออกไปก่อน ให้ client ทำเอง)
@@ -113,4 +122,4 @@ Claude.ai / ChatGPT  ──OAuth (Supabase Auth, Google login, whitelist user_pr
 - Storage bucket ทุกอันเป็น public รวม `resumes` / `pre_screen_logs` ควร audit แยก
 - `n8n_configs` เก็บ Google AI API key เป็น plaintext ควรย้ายไป env
 
-*Last updated: 2026-12-08 | MCP Connector v2*
+*Last updated: 2026-12-08 | MCP Connector v2 (+ v1.5 merged)*

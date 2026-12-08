@@ -11,6 +11,8 @@ const EXAMPLES = [
     "ทำ talent map ตำแหน่ง Director of Sales ของเครือ Marriott ในกรุงเทพ",
     "เปลี่ยน status ของ 3 คนนี้ใน JR เป็น Approached",
     "refresh profile ทุกคนใน JR000270",
+    "เปิด JR ใหม่ตำแหน่ง Hotel Manager ของ Centara ช่วยร่าง JD ให้ด้วย",
+    "เพิ่มประสบการณ์งานล่าสุดของ C00123 และเปลี่ยนรูปจากเว็บโรงแรม",
     "ทำ slide สรุป top profile ของ JR นี้ พร้อมรูป",
 ];
 
@@ -52,7 +54,7 @@ export function AiConnectorGuide() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Card className="border-slate-200">
                     <CardHeader>
-                        <CardTitle className="text-base">Claude (แนะนำ — อ่านและแก้ไขข้อมูลได้)</CardTitle>
+                        <CardTitle className="text-base">Claude (อ่านและแก้ไขข้อมูลได้)</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3 text-sm text-slate-700">
                         <ol className="list-decimal pl-5 space-y-1">
@@ -65,23 +67,26 @@ export function AiConnectorGuide() {
                             <Button size="sm" className="gap-1"><Download className="w-4 h-4" /> Download Claude Skill (.zip)</Button>
                         </a>
                         <p className="text-xs text-slate-500">
-                            อัปโหลด Skill ครั้งเดียวพอ — วิธีการทำงานจริงอยู่บน server ถ้าเราปรับปรุง ทุกคนได้ของใหม่ทันที
+                            Skill ช่วยให้ Claude เรียกคู่มือได้แม่นขึ้น (ไม่บังคับ) · อัปโหลดครั้งเดียวพอ — วิธีการทำงานจริงอยู่บน server ถ้าเราปรับปรุง ทุกคนได้ของใหม่ทันที
                         </p>
                     </CardContent>
                 </Card>
 
                 <Card className="border-slate-200">
                     <CardHeader>
-                        <CardTitle className="text-base">ChatGPT (Pro — อ่านอย่างเดียว)</CardTitle>
+                        <CardTitle className="text-base">ChatGPT (อ่านและแก้ไขข้อมูลได้)</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3 text-sm text-slate-700">
                         <ol className="list-decimal pl-5 space-y-1">
-                            <li>ChatGPT → Settings → Apps / Plugins → เพิ่ม custom MCP server</li>
-                            <li>วาง Connector URL ด้านบน แล้ว login Google เหมือนกัน</li>
+                            <li>chatgpt.com (เว็บ) → <b>Plugins</b> → ปุ่ม <b>+</b> → <b>Add custom MCP server</b></li>
+                            <li>ตั้งชื่อ <b>cgats</b> แล้ววาง Connector URL ด้านบนในช่อง Connection</li>
+                            <li>Authentication เลือก <b>OAuth</b> → ติ๊กยอมรับคำเตือน → <b>Create</b></li>
+                            <li>login Google ด้วยบัญชีที่ใช้เข้า ATS → กดอนุญาต</li>
+                            <li>ในแชทใหม่ กด + แล้วเลือก cgats ก่อนสั่งงาน</li>
                         </ol>
                         <p className="text-xs text-slate-500">
-                            ChatGPT Pro ใช้ custom connector ได้แค่อ่าน/ค้น/preview — การบันทึกจริง (เปลี่ยน status, add to JR,
-                            refresh, import) ให้ทำผ่าน Claude หรือหน้าเว็บ ATS
+                            ไม่ต้องติดตั้ง Skill — คู่มือและวิธีทำงานส่งมาจาก server อัตโนมัติ · ใช้ได้บนเว็บ (ยังไม่รองรับแอปมือถือ) ·
+                            ถ้าเมนูต่างจากนี้ ให้หาคำว่า "custom MCP" / "Connectors" ใน Settings · เมื่อเราเพิ่ม tool ใหม่ ให้กด refresh ที่ connector
                         </p>
                     </CardContent>
                 </Card>
@@ -99,7 +104,7 @@ export function AiConnectorGuide() {
                         <li><b>Claude:</b> Settings → Privacy → ปิดการใช้แชทเพื่อพัฒนา model</li>
                         <li><b>ChatGPT:</b> Settings → Data controls → ปิด &quot;Improve the model for everyone&quot;</li>
                     </ul>
-                    <p>ข้อมูลเงินเดือน: AI จะเตือนและขอให้คุณยืนยันทุกครั้งก่อนเปิดดู</p>
+                    <p>ทุกการแก้ไข AI จะแสดงสิ่งที่จะเปลี่ยนให้ดูก่อน และบันทึกจริงเมื่อคุณตอบตกลงเท่านั้น</p>
                 </CardContent>
             </Card>
 
