@@ -1,5 +1,6 @@
 import { createMcpHandler, getPublicOrigin } from "mcp-handler";
 import { tools } from "@/lib/mcp/tools";
+import { writeTools } from "@/lib/mcp/write-tools";
 import { authenticateMcp } from "@/lib/mcp/auth";
 import { resolveActor, runWithActor } from "@/lib/mcp/context";
 import { SERVER_INSTRUCTIONS } from "@/lib/mcp/guide";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 const mcp = createMcpHandler(
     (server: any) => {
-        for (const t of tools) {
+        for (const t of [...tools, ...writeTools]) {
             server.registerTool(t.name, { ...(t.config as any), annotations: t.annotations }, t.handler as any);
         }
     },
