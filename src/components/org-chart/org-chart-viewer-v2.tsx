@@ -83,7 +83,8 @@ function levelParentHeight(node: any): number {
     return tallest || nodeHeightFor(node)
 }
 
-function childrenMarginForLevel(node: any): number {
+function childrenMarginForLevel(node: any, mode: LayoutMode): number {
+    if (mode === 'horizontal') return H_CHILDREN_MARGIN
     const root = node.ancestors().pop()
     const depth = node.depth
     const branching = root.descendants().some((n: any) => n.depth === depth && n.children && n.children.length > 1)
@@ -98,21 +99,53 @@ function childrenMarginForLevel(node: any): number {
 // so it follows expand/collapse.
 const COMPACT_BLOCK_WIDTH = NODE_WIDTH * 2 + COMPACT_MARGIN_PAIR
 
+// Three layouts the user can switch between:
+//  - original:   top-down, leaf siblings packed in a fixed 2-column block (d3-org-chart compact mode)
+//  - horizontal: root on the left, children stacked in a column to the right
+//  - grid:       top-down, leaf siblings packed in an N-column grid (up to GRID_MAX_COLS)
+export type LayoutMode = 'original' | 'horizontal' | 'grid'
+
+const GRID_MAX_COLS = 4
+const GRID_COL_GAP = 12
+const GRID_ROW_GAP = 14
+// Space reserved around a grid block, same order as SIBLINGS_MARGIN elsewhere
+const GRID_BLOCK_MARGIN = 24
+// Horizontal layout: gap between a parent's right edge and its children's left edge
+const H_CHILDREN_MARGIN = 70
+const H_SIBLINGS_MARGIN = 14
+
+function gridColsFor(leafCount: number): number {
+    return Math.min(GRID_MAX_COLS, leafCount)
+}
+
+// A parent's children are grid-packed only when there are 2+ of them and ALL are leaves
+// (a mixed group falls back to the ordinary one-row layout so order never reshuffles).
+function isGridGroup(parent: any): boolean {
+    if (!parent || parent.data?.id === ROOT_WRAPPER_ID) return false
+    const kids: any[] = parent.children || []
+    return kids.length >= 2 && kids.every((c) => !c.children)
+}
+
 // Horizontal space the visible subtree under `node` needs (children slots as the layout sees them)
-function subtreeExtent(node: any): number {
+function subtreeExtent(node: any, mode: LayoutMode): number {
     const kids: any[] = node.children || []
     if (kids.length === 0) return NODE_WIDTH
-    const compact = kids.filter((c) => !c.children).length >= 2
+    if (mode === 'grid' && isGridGroup(node)) {
+        const cols = gridColsFor(kids.length)
+        return cols * NODE_WIDTH + (cols - 1) * GRID_COL_GAP + GRID_BLOCK_MARGIN
+    }
+    const compact = mode === 'original' && kids.filter((c) => !c.children).length >= 2
     let total = compact ? COMPACT_BLOCK_WIDTH : 0
     for (const c of kids) {
         if (compact && !c.children) continue
-        total += NODE_WIDTH + siblingsMarginFor(c)
+        total += NODE_WIDTH + siblingsMarginFor(c, mode)
     }
     return Math.max(NODE_WIDTH, total)
 }
 
-function siblingsMarginFor(node: any): number {
-    const overhang = subtreeExtent(node) - (NODE_WIDTH + SIBLINGS_MARGIN)
+function siblingsMarginFor(node: any, mode: LayoutMode): number {
+    if (mode === 'horizontal') return H_SIBLINGS_MARGIN
+    const overhang = subtreeExtent(node, mode) - (NODE_WIDTH + SIBLINGS_MARGIN)
     if (overhang <= 0) return SIBLINGS_MARGIN
     return SIBLINGS_MARGIN + overhang + COMPACT_BLOCK_GAP * 2
 }
@@ -150,6 +183,112 @@ function rightAngleDiagonal(s: any, t: any, m: any, offsets: { sy?: number } = {
     // different heights); with no room for a bus the line is straight, so the midpoint is fine.
     const midY = y - ey >= LINK_HALF_GAP * 2 ? y - LINK_HALF_GAP : (y + ey) / 2
     return `M ${mx} ${my} L ${x} ${my} L ${x} ${y} L ${x} ${midY} L ${ex} ${midY} L ${ex} ${ey}`
+}
+
+// Horizontal layout connector: child (s) -> parent (t), right-angle elbow with the vertical
+// bus a fixed half-gap in front of the children so every sibling's bus lines up.
+function rightAngleDiagonalHorizontal(s: any, t: any): string {
+    const x = s.x
+    const y = s.y
+    const ex = t.x
+    const ey = t.y
+    const midX = x - H_CHILDREN_MARGIN / 2
+    return `M ${x} ${y} L ${midX} ${y} L ${midX} ${ey} L ${ex} ${ey}`
+}
+
+// Per-mode chart wiring. Instance-level overrides, so they only affect the chart built for that mode.
+function applyLayoutOverrides(chart: any, mode: LayoutMode) {
+    const layout = chart.layoutBindings()
+
+    if (mode === 'horizontal') {
+        layout.left.diagonal = rightAngleDiagonalHorizontal
+        chart.layoutBindings(layout)
+        return
+    }
+
+    if (mode !== 'grid') return
+
+    // Replace d3-org-chart's fixed 2-column compact packing with an N-column grid.
+    // Children are placed by their original index, so nothing reflows when a sibling elsewhere
+    // is expanded/collapsed; a sibling group with any expanded member uses the normal layout.
+    chart.calculateCompactFlexDimensions = function (root: any) {
+        root.eachBefore((node: any) => {
+            node.firstCompact = null; node.compactEven = null; node.flexCompactDim = null
+            node.firstCompactNode = null; node._gridCol = null; node._gridRow = null
+            node._gridCols = null; node._colWidths = null; node._rowHeights = null; node._blockLeftEdge = null
+        })
+        root.eachBefore((node: any) => {
+            if (!isGridGroup(node)) return
+            const kids: any[] = node.children
+            const n = kids.length
+            const cols = gridColsFor(n)
+            kids.forEach((child: any, i: number) => {
+                if (!i) child.firstCompact = true
+                child._gridCol = i % cols
+                child._gridRow = Math.floor(i / cols)
+                child.row = child._gridRow
+            })
+            const colWidths: number[] = []
+            for (let c = 0; c < cols; c++) {
+                colWidths.push(Math.max(...kids.filter((d: any) => d._gridCol === c).map((d: any) => d.width)))
+            }
+            const rows = Math.ceil(n / cols)
+            const rowHeights: number[] = []
+            for (let r = 0; r < rows; r++) {
+                rowHeights.push(Math.max(...kids.filter((d: any) => d._gridRow === r).map((d: any) => d.height)))
+            }
+            const totalWidth = colWidths.reduce((s, w) => s + w, 0) + (cols - 1) * GRID_COL_GAP
+            const totalHeight = rowHeights.reduce((s, h) => s + h, 0) + (rows - 1) * GRID_ROW_GAP
+            kids.forEach((child: any) => {
+                child.firstCompactNode = kids[0]
+                child._gridCols = cols
+                child._colWidths = colWidths
+                child._rowHeights = rowHeights
+                child.flexCompactDim = child.firstCompact ? [totalWidth + GRID_BLOCK_MARGIN, totalHeight] : [0, 0]
+            })
+            node.flexCompactDim = null
+        })
+    }
+
+    chart.calculateCompactFlexPositions = function (root: any) {
+        root.eachBefore((node: any) => {
+            if (!node.children) return
+            const kids = node.children.filter((d: any) => d.flexCompactDim)
+            const fch = kids[0]
+            if (!fch) return
+            const cols: number = fch._gridCols
+            const colWidths: number[] = fch._colWidths
+            const rowHeights: number[] = fch._rowHeights
+            const totalWidth = colWidths.reduce((s: number, w: number) => s + w, 0) + (cols - 1) * GRID_COL_GAP
+            // fch.x holds the centre the flex-tree gave the whole block — remember its left edge
+            // before fch.x is overwritten with its own column position (link routing needs it).
+            const leftEdge = fch.x - totalWidth / 2
+            fch._blockLeftEdge = leftEdge
+            const colOffsets: number[] = []
+            let cum = 0
+            for (let c = 0; c < cols; c++) { colOffsets.push(cum); cum += colWidths[c] + GRID_COL_GAP }
+            const rowOffsets: number[] = []
+            cum = 0
+            for (let r = 0; r < rowHeights.length; r++) { rowOffsets.push(cum); cum += rowHeights[r] + GRID_ROW_GAP }
+            kids.forEach((child: any) => {
+                child.x = leftEdge + colOffsets[child._gridCol] + colWidths[child._gridCol] / 2
+                child.y = fch.y + rowOffsets[child._gridRow]
+            })
+        })
+    }
+
+    // Every card in a block shares one drop point at the block's top-centre, so their link paths
+    // overlap into a single line from the parent down to the block.
+    const dropPoint = (node: any) => {
+        const fcn = node.firstCompactNode
+        const totalWidth = (fcn._colWidths as number[]).reduce((s, w) => s + w, 0) + (fcn._gridCols - 1) * GRID_COL_GAP
+        return { x: fcn._blockLeftEdge + totalWidth / 2, y: fcn.y }
+    }
+    layout.top.linkCompactXStart = (node: any) => dropPoint(node).x
+    layout.top.linkCompactYStart = (node: any) => dropPoint(node).y
+    layout.top.compactLinkMidX = (node: any) => dropPoint(node).x
+    layout.top.compactLinkMidY = (node: any) => dropPoint(node).y
+    chart.layoutBindings(layout)
 }
 
 function escapeHtml(value: string | null | undefined): string {
@@ -332,6 +471,9 @@ export function OrgChartViewerV2({ data, rawNodes, uploadId, companyName = 'Orga
     const pendingHighlightRef = useRef<string | null>(null)
     const prevFocusedNodeIdRef = useRef<string | null>(null)
     const router = useRouter()
+
+    const [layoutMode, setLayoutMode] = useState<LayoutMode>('original')
+    const builtLayoutModeRef = useRef<LayoutMode>('original')
 
     const [isExporting, setIsExporting] = useState(false)
     const [refreshAllOpen, setRefreshAllOpen] = useState(false)
@@ -658,8 +800,18 @@ export function OrgChartViewerV2({ data, rawNodes, uploadId, companyName = 'Orga
         const container = containerRef.current
         if (!container || focusedData.length === 0) return
 
+        // Switching layout = build a fresh chart (the layout direction and the compact-mode
+        // overrides are fixed per chart instance). Expand/collapse state resets, view is re-fitted.
+        if (chartRef.current && builtLayoutModeRef.current !== layoutMode) {
+            container.innerHTML = ''
+            chartRef.current = null
+            hasFitRef.current = false
+        }
+
         if (!chartRef.current) {
             const height = Math.max(window.innerHeight - 220, 500)
+            const mode = layoutMode
+            builtLayoutModeRef.current = mode
 
             chartRef.current = new OrgChart<OrgNodeV2>()
                 .container(container)
@@ -667,12 +819,13 @@ export function OrgChartViewerV2({ data, rawNodes, uploadId, companyName = 'Orga
                 .parentNodeId((d) => d.parentId)
                 .nodeWidth(() => NODE_WIDTH)
                 .nodeHeight((d: any) => nodeHeightFor(d))
-                .compact(true)
+                .layout(mode === 'horizontal' ? 'left' : 'top')
+                .compact(mode !== 'horizontal')
                 .compactMarginPair(() => COMPACT_MARGIN_PAIR)
                 .compactMarginBetween(() => COMPACT_MARGIN_BETWEEN)
                 .neighbourMargin(() => NEIGHBOUR_MARGIN)
-                .siblingsMargin((d: any) => siblingsMarginFor(d))
-                .childrenMargin((d: any) => childrenMarginForLevel(d))
+                .siblingsMargin((d: any) => siblingsMarginFor(d, mode))
+                .childrenMargin((d: any) => childrenMarginForLevel(d, mode))
                 .linkYOffset(0)
                 .initialExpandLevel(2)
                 .svgHeight(height)
@@ -688,6 +841,7 @@ export function OrgChartViewerV2({ data, rawNodes, uploadId, companyName = 'Orga
                     this.setAttribute('stroke-width', '1.5')
                     this.setAttribute('stroke-opacity', '1')
                 })
+            applyLayoutOverrides(chartRef.current, mode)
         }
 
         // Preserve the user's current expand/collapse state across data refreshes.
@@ -860,7 +1014,7 @@ export function OrgChartViewerV2({ data, rawNodes, uploadId, companyName = 'Orga
             container.removeEventListener('drop', handleDrop)
             container.removeEventListener('dragend', handleDragEnd)
         }
-    }, [data, focusedData, childrenMap])
+    }, [data, focusedData, childrenMap, layoutMode])
 
     // Close the action menu / drag-move confirm whenever the chart re-renders (e.g. after a mutation)
     useEffect(() => {
@@ -1085,6 +1239,30 @@ export function OrgChartViewerV2({ data, rawNodes, uploadId, companyName = 'Orga
                         <Minimize2 size={14} />
                         COLLAPSE ALL
                     </Button>
+
+                    <Separator orientation="vertical" className="h-4 bg-slate-300 mx-0.5" />
+
+                    {/* Layout switch: original (2-col, top-down) / horizontal / grid */}
+                    <div className="flex items-center rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden h-9" title="Chart layout">
+                        {([
+                            ['original', 'ORIGINAL', 'Top-down, 2-column teams (original)'],
+                            ['horizontal', 'HORIZONTAL', 'Root on the left, teams stacked to the right'],
+                            ['grid', 'GRID', 'Top-down, teams in a multi-column grid'],
+                        ] as const).map(([mode, label, tip]) => (
+                            <button
+                                key={mode}
+                                type="button"
+                                title={tip}
+                                onClick={() => setLayoutMode(mode)}
+                                className={cn(
+                                    'h-full px-3 text-[10px] font-bold tracking-wide transition-colors',
+                                    layoutMode === mode ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'
+                                )}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
 
                     <Separator orientation="vertical" className="h-4 bg-slate-300 mx-0.5" />
 
