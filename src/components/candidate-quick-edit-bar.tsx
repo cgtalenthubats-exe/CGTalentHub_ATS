@@ -164,7 +164,7 @@ export function QuickEditBar({ candidate, onSave }: { candidate: any; onSave: (f
                             disabled={(SHOW_JOB_GROUPING && !jobGrouping) || saving === 'job_function'}
                             className="w-full h-8 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-300 disabled:opacity-50"
                         >
-                            <option value="">— Select Function —</option>
+                            <option value="">— N/A (none) —</option>
                             {functionsForGrouping.map(f => <option key={f} value={f}>{f}</option>)}
                             <option value={ADD_NEW_VALUE}>+ Add new function...</option>
                         </select>

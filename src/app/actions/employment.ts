@@ -2,6 +2,7 @@
 
 import { adminAuthClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
+import { syncPlacementProfile } from "./placement-sync";
 
 // PostgREST silently truncates any single select at 1000 rows with no error, so page with
 // .range() until a page comes back short. The sort must be stable across round trips or a row
@@ -67,6 +68,17 @@ export async function getEmploymentRecords(status?: 'Active' | 'Resigned') {
                 if (profile?.linkedin) r.linkedIn = profile.linkedin;
             });
         }
+
+        // Company the person joined (employment_record.company_id) -> name for display / the edit dialog.
+        const companyIds = [...new Set(records.map((r: any) => r.company_id).filter(Boolean))] as number[];
+        if (companyIds.length > 0) {
+            const { data: companies } = await supabase
+                .from('company_master')
+                .select('company_id, company_master')
+                .in('company_id', companyIds);
+            const nameById = new Map((companies || []).map((c: any) => [c.company_id, c.company_master]));
+            records.forEach((r: any) => { r.company_name = r.company_id ? (nameById.get(r.company_id) || null) : null; });
+        }
     }
 
     return records;
@@ -96,30 +108,11 @@ export async function markAsResigned(id: string, resignData: {
         return { success: false, error: error.message };
     }
 
-    // Tag the candidate as Ex-Central — candidate_status is an array and may already
-    // hold other tags (e.g. "Too Senior"), so append rather than overwrite, and only
-    // if it isn't already there.
-    const candidateId = updated?.candidate_id;
-    if (candidateId) {
-        const { data: profile, error: profileErr } = await (supabase
-            .from('Candidate Profile' as any) as any)
-            .select('candidate_status')
-            .eq('candidate_id', candidateId)
-            .single();
-
-        if (!profileErr) {
-            const currentStatus: string[] = Array.isArray(profile?.candidate_status) ? profile.candidate_status : [];
-            if (!currentStatus.includes('Ex-Central')) {
-                const { error: statusErr } = await (supabase
-                    .from('Candidate Profile' as any) as any)
-                    .update({ candidate_status: [...currentStatus, 'Ex-Central'] })
-                    .eq('candidate_id', candidateId);
-                if (statusErr) console.error('Error tagging candidate as Ex-Central:', statusErr);
-            }
-        } else {
-            console.error('Error fetching candidate_status for Ex-Central tagging:', profileErr);
-        }
-    }
+    // Profile side of the resignation: tag Ex-Central (and drop "Internal Candidate"), and close
+    // the experience that was created for this placement (end date = resign date).
+    // candidate_status is an array that may hold other tags, so the sync appends/removes only its own.
+    const sync = await syncPlacementProfile(id, { mirror: false });
+    if (!sync.success) console.error('Resignation profile sync failed:', sync.error);
 
     revalidatePath('/requisitions/placements');
     revalidatePath('/requisitions/resignations');
@@ -156,8 +149,14 @@ export async function updateEmploymentRecord(id: string, data: any) {
         return { success: false, error: error.message };
     }
 
+    // Start Date / company / resign date may have changed -> keep the candidate's linked experience
+    // row (and tags) in step. Non-fatal: the placement edit itself already succeeded.
+    const sync = await syncPlacementProfile(id);
+    if (!sync.success) console.error('Placement profile sync failed:', sync.error);
+
     revalidatePath('/requisitions/placements');
-    return { success: true };
+    revalidatePath('/requisitions/resignations');
+    return { success: true, profileSync: sync.success ? undefined : sync.error };
 }
 
 export async function getResignationReasons() {

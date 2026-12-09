@@ -612,6 +612,17 @@ export function CandidateEditForm({ candidateId, onSuccess, onCancel, showCancel
                                                 <CommandList>
                                                     <CommandEmpty className="px-2 py-1.5 text-xs text-muted-foreground">No matching function</CommandEmpty>
                                                     <CommandGroup className="max-h-[200px] overflow-y-auto">
+                                                        {formData.job_function && (
+                                                            // Clear a wrongly-entered function. Saves as null (PATCH turns "" into null);
+                                                            // with Job Grouping hidden the derived grouping is cleared too so they stay in sync.
+                                                            <CommandItem value="__clear_job_function__" onSelect={() => {
+                                                                setFormData(prev => ({ ...prev, job_function: "", ...(SHOW_JOB_GROUPING ? {} : { job_grouping: "" }) }));
+                                                                setJobFunctionQuery(""); setOpenJobFunction(false);
+                                                            }}>
+                                                                <X className="mr-2 h-4 w-4 text-muted-foreground" />
+                                                                <span className="text-muted-foreground">N/A (clear job function)</span>
+                                                            </CommandItem>
+                                                        )}
                                                         {(SHOW_JOB_GROUPING
                                                             ? (jobGroupings.find(g => g.label === formData.job_grouping)?.functions ?? [])
                                                             : allFunctionOptions(jobGroupings)

@@ -55,6 +55,13 @@ function parseYear(dateStr: string | null): number | null {
     return null;
 }
 
+// KPI (placement count) follows Sign Date; cost saving follows Start Date (hire_date column).
+// Records with no Sign Date yet fall back to Start Date so existing numbers don't move
+// until recruiters fill Sign Date in.
+function kpiDate(r: PlacementRecord): string | null {
+    return r.sign_date || r.hire_date || null;
+}
+
 function formatHireDate(dateStr: string | null): string {
     if (!dateStr) return "-";
     const d = new Date(dateStr);
@@ -147,7 +154,10 @@ export default function PlacementTab() {
 
     const yearOptions = useMemo(() => {
         const s = new Set<number>();
-        rawPlacements.forEach(r => { const y = parseYear(r.hire_date); if (y) s.add(y); });
+        rawPlacements.forEach(r => {
+            const k = parseYear(kpiDate(r)); if (k) s.add(k);
+            const c = parseYear(r.hire_date); if (c) s.add(c);
+        });
         rawJRs.forEach(r => { const y = parseYear(r.request_date); if (y) s.add(y); });
         return Array.from(s).sort((a, b) => b - a);
     }, [rawPlacements, rawJRs]);
@@ -160,14 +170,31 @@ export default function PlacementTab() {
         }
     }, [yearOptions, defaultYearSet]);
 
-    const filteredPlacements = useMemo(() => rawPlacements.filter(r => {
+    // BU / Sub BU / Status only — year is applied separately because KPI and cost saving
+    // use different dates (Sign Date vs Start Date).
+    const basePlacements = useMemo(() => rawPlacements.filter(r => {
         if (selectedBU.length > 0 && !selectedBU.includes(r.bu)) return false;
         if (selectedSubBU.length > 0 && !selectedSubBU.includes(r.sub_bu)) return false;
-        const y = parseYear(r.hire_date);
-        if (selectedYear.length > 0 && (!y || !selectedYear.includes(y.toString()))) return false;
         if (selectedStatus !== "all" && r.hiring_status !== selectedStatus) return false;
         return true;
-    }), [rawPlacements, selectedBU, selectedSubBU, selectedYear, selectedStatus]);
+    }), [rawPlacements, selectedBU, selectedSubBU, selectedStatus]);
+
+    const inSelectedYear = useCallback((dateStr: string | null) => {
+        if (selectedYear.length === 0) return true;
+        const y = parseYear(dateStr);
+        return !!y && selectedYear.includes(y.toString());
+    }, [selectedYear]);
+
+    // Placement count / lists / job-grade chart: by Sign Date.
+    const filteredPlacements = useMemo(
+        () => basePlacements.filter(r => inSelectedYear(kpiDate(r))),
+        [basePlacements, inSelectedYear]
+    );
+    // Cost saving: by Start Date.
+    const costPlacements = useMemo(
+        () => basePlacements.filter(r => inSelectedYear(r.hire_date)),
+        [basePlacements, inSelectedYear]
+    );
 
     const filteredJRs = useMemo(() => rawJRs.filter(r => {
         if (selectedBU.length > 0 && !selectedBU.includes(r.bu)) return false;
@@ -195,7 +222,10 @@ export default function PlacementTab() {
         if (selectedYear.length > 0) {
             selectedYear.forEach(y => s.add(parseInt(y)));
         } else {
-            rawPlacements.forEach(r => { const y = parseYear(r.hire_date); if (y) s.add(y); });
+            rawPlacements.forEach(r => {
+                const k = parseYear(kpiDate(r)); if (k) s.add(k);
+                const c = parseYear(r.hire_date); if (c) s.add(c);
+            });
             rawJRs.forEach(r => { const y = parseYear(r.request_date); if (y) s.add(y); });
         }
         return Array.from(s).sort((a, b) => b - a);
@@ -206,13 +236,13 @@ export default function PlacementTab() {
         buList.forEach(bu => result[bu] = { search: 0, placement: 0, saving: 0 });
         filteredJRs.forEach(jr => { if (jr.bu && result[jr.bu]) result[jr.bu].search++; });
         filteredPlacements.forEach(er => {
-            if (er.bu && result[er.bu]) {
-                result[er.bu].placement++;
-                result[er.bu].saving += er.outsource_fee_20_percent;
-            }
+            if (er.bu && result[er.bu]) result[er.bu].placement++;
+        });
+        costPlacements.forEach(er => {
+            if (er.bu && result[er.bu]) result[er.bu].saving += er.outsource_fee_20_percent;
         });
         return result;
-    }, [buList, filteredJRs, filteredPlacements]);
+    }, [buList, filteredJRs, filteredPlacements, costPlacements]);
 
     const byYearBU = useMemo(() => {
         const result: Record<number, Record<string, { search: number; placement: number; saving: number }>> = {};
@@ -228,13 +258,17 @@ export default function PlacementTab() {
         });
 
         filteredPlacements.forEach(er => {
-            const y = parseYear(er.hire_date);
+            const y = parseYear(kpiDate(er));
             if (!y || !er.bu || !result[y] || !result[y][er.bu]) return;
             result[y][er.bu].placement++;
+        });
+        costPlacements.forEach(er => {
+            const y = parseYear(er.hire_date);
+            if (!y || !er.bu || !result[y] || !result[y][er.bu]) return;
             result[y][er.bu].saving += er.outsource_fee_20_percent;
         });
         return result;
-    }, [yearList, buList, filteredJRs, filteredPlacements]);
+    }, [yearList, buList, filteredJRs, filteredPlacements, costPlacements]);
 
     const allBUStats = useMemo(() => {
         const result: Record<number, { search: number; placement: number; saving: number }> = {};
@@ -246,18 +280,17 @@ export default function PlacementTab() {
                 if (selectedSubBU.length > 0 && !selectedSubBU.includes(r.sub_bu)) return false;
                 return true;
             });
-            const yERs = rawPlacements.filter(r => {
-                const yr = parseYear(r.hire_date);
-                if (yr !== y) return false;
-                if (selectedBU.length > 0 && !selectedBU.includes(r.bu)) return false;
-                if (selectedSubBU.length > 0 && !selectedSubBU.includes(r.sub_bu)) return false;
-                if (selectedStatus !== "all" && r.hiring_status !== selectedStatus) return false;
-                return true;
-            });
-            result[y] = { search: yJRs.length, placement: yERs.length, saving: yERs.reduce((s, r) => s + r.outsource_fee_20_percent, 0) };
+            // basePlacements already has BU / Sub BU / Status applied
+            const placedInYear = basePlacements.filter(r => parseYear(kpiDate(r)) === y); // KPI: Sign Date
+            const startedInYear = basePlacements.filter(r => parseYear(r.hire_date) === y); // cost: Start Date
+            result[y] = {
+                search: yJRs.length,
+                placement: placedInYear.length,
+                saving: startedInYear.reduce((s, r) => s + r.outsource_fee_20_percent, 0),
+            };
         });
         return result;
-    }, [yearList, rawJRs, rawPlacements, selectedBU, selectedSubBU, selectedStatus]);
+    }, [yearList, rawJRs, basePlacements, selectedBU, selectedSubBU]);
 
     const byJobGrade = useMemo(() => {
         const result: Record<string, number> = {};
@@ -270,7 +303,7 @@ export default function PlacementTab() {
 
     const totalSearch = filteredJRs.length;
     const totalPlacement = filteredPlacements.length;
-    const totalSaving = useMemo(() => filteredPlacements.reduce((s, r) => s + r.outsource_fee_20_percent, 0), [filteredPlacements]);
+    const totalSaving = useMemo(() => costPlacements.reduce((s, r) => s + r.outsource_fee_20_percent, 0), [costPlacements]);
     const activeJR = filteredJRs.length; // Deprecated status filtering; count all.
 
     const buChartData = Object.entries(byBU).filter(([, v]) => v.placement > 0).map(([bu, v]) => ({ name: bu, value: v.placement }));
@@ -291,7 +324,7 @@ export default function PlacementTab() {
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground flex items-center gap-2">
                     <Coins className="w-4 h-4 text-purple-500" />
-                    Cost Saving = 20% of Annual Salary avoided by recruiting in-house instead of 3rd party
+                    Cost Saving = 20% of Annual Salary avoided by recruiting in-house instead of 3rd party. Placements count by Sign Date; Cost Saving counts by Start Date.
                 </p>
                 <div className="flex items-center gap-2">
                     <Button
@@ -525,7 +558,8 @@ export default function PlacementTab() {
                                     <th className="text-left px-4 py-2 font-semibold">Position</th>
                                     <th className="text-left px-4 py-2 font-semibold">Executive Name</th>
                                     <th className="text-left px-4 py-2 font-semibold">BU</th>
-                                    <th className="text-left px-4 py-2 font-semibold">Hiring Date</th>
+                                    <th className="text-left px-4 py-2 font-semibold">Sign Date</th>
+                                    <th className="text-left px-4 py-2 font-semibold">Start Date</th>
                                     <th className="text-left px-4 py-2 font-semibold">Status</th>
                                 </tr>
                             </thead>
@@ -539,6 +573,7 @@ export default function PlacementTab() {
                                         <td className="px-4 py-2 text-slate-700">{p.position}</td>
                                         <td className="px-4 py-2 text-slate-700 font-medium">{p.candidate_name}</td>
                                         <td className="px-4 py-2"><Badge variant="outline" className="text-[10px]">{p.bu}</Badge></td>
+                                        <td className="px-4 py-2 text-slate-500">{formatHireDate(p.sign_date)}</td>
                                         <td className="px-4 py-2 text-slate-500">{formatHireDate(p.hire_date)}</td>
                                         <td className="px-4 py-2">
                                             <Badge variant={p.hiring_status === "Resigned" ? "destructive" : "secondary"} className="text-[10px]">
@@ -548,7 +583,7 @@ export default function PlacementTab() {
                                     </tr>
                                 ))}
                                 {filteredPlacements.length === 0 && (
-                                    <tr><td colSpan={7} className="text-center text-slate-400 px-4 py-6">No data</td></tr>
+                                    <tr><td colSpan={8} className="text-center text-slate-400 px-4 py-6">No data</td></tr>
                                 )}
                             </tbody>
                         </table>

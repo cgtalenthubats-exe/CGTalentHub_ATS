@@ -14,6 +14,11 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 const COLORS = ["#4f46e5", "#7c3aed", "#0891b2", "#0d9488", "#dc2626", "#ea580c", "#ca8a04", "#15803d"];
 
 // Parse mixed date formats → year
+// KPI follows Sign Date; falls back to Start Date (hire_date) when Sign Date isn't filled in yet.
+function kpiDate(r: PlacementRecord): string | null {
+    return r.sign_date || r.hire_date || null;
+}
+
 function parseYear(dateStr: string | null): number | null {
     if (!dateStr) return null;
     if (dateStr.includes('-') && dateStr.length >= 7) {
@@ -93,21 +98,29 @@ export default function PlacementPage() {
 
     const yearOptions = useMemo(() => {
         const s = new Set<number>();
-        rawPlacements.forEach(r => { const y = parseYear(r.hire_date); if (y) s.add(y); });
+        rawPlacements.forEach(r => {
+            const k = parseYear(kpiDate(r)); if (k) s.add(k);
+            const c = parseYear(r.hire_date); if (c) s.add(c);
+        });
         rawJRs.forEach(r => { const y = parseYear(r.request_date); if (y) s.add(y); });
         return Array.from(s).sort((a, b) => b - a);
     }, [rawPlacements, rawJRs]);
 
     // --- Filtered data (instant, no server call) ---
-    const filteredPlacements = useMemo(() => {
-        return rawPlacements.filter(r => {
-            if (selectedBU !== "all" && r.bu !== selectedBU) return false;
-            if (selectedSubBU !== "all" && r.sub_bu !== selectedSubBU) return false;
-            if (selectedYear !== "all" && parseYear(r.hire_date) !== parseInt(selectedYear)) return false;
-            if (selectedStatus !== "all" && r.hiring_status !== selectedStatus) return false;
-            return true;
-        });
-    }, [rawPlacements, selectedBU, selectedSubBU, selectedYear, selectedStatus]);
+    const basePlacements = useMemo(() => rawPlacements.filter(r => {
+        if (selectedBU !== "all" && r.bu !== selectedBU) return false;
+        if (selectedSubBU !== "all" && r.sub_bu !== selectedSubBU) return false;
+        if (selectedStatus !== "all" && r.hiring_status !== selectedStatus) return false;
+        return true;
+    }), [rawPlacements, selectedBU, selectedSubBU, selectedStatus]);
+
+    // Placement KPI: by Sign Date.  Cost saving: by Start Date.  (Same rule as dashboard PlacementTab.)
+    const filteredPlacements = useMemo(() => basePlacements.filter(r =>
+        selectedYear === "all" || parseYear(kpiDate(r)) === parseInt(selectedYear)
+    ), [basePlacements, selectedYear]);
+    const costPlacements = useMemo(() => basePlacements.filter(r =>
+        selectedYear === "all" || parseYear(r.hire_date) === parseInt(selectedYear)
+    ), [basePlacements, selectedYear]);
 
     const filteredJRs = useMemo(() => {
         return rawJRs.filter(r => {
@@ -129,7 +142,10 @@ export default function PlacementPage() {
     const yearList = useMemo(() => {
         // Use raw for year list (to show all years in table)
         const s = new Set<number>();
-        rawPlacements.forEach(r => { const y = parseYear(r.hire_date); if (y) s.add(y); });
+        rawPlacements.forEach(r => {
+            const k = parseYear(kpiDate(r)); if (k) s.add(k);
+            const c = parseYear(r.hire_date); if (c) s.add(c);
+        });
         rawJRs.forEach(r => { const y = parseYear(r.request_date); if (y) s.add(y); });
         return Array.from(s).sort((a, b) => b - a);
     }, [rawPlacements, rawJRs]);
@@ -139,13 +155,13 @@ export default function PlacementPage() {
         buList.forEach(bu => result[bu] = { search: 0, placement: 0, saving: 0 });
         filteredJRs.forEach(jr => { if (jr.bu && result[jr.bu]) result[jr.bu].search++; });
         filteredPlacements.forEach(er => {
-            if (er.bu && result[er.bu]) {
-                result[er.bu].placement++;
-                result[er.bu].saving += er.outsource_fee_20_percent;
-            }
+            if (er.bu && result[er.bu]) result[er.bu].placement++;
+        });
+        costPlacements.forEach(er => {
+            if (er.bu && result[er.bu]) result[er.bu].saving += er.outsource_fee_20_percent;
         });
         return result;
-    }, [buList, filteredJRs, filteredPlacements]);
+    }, [buList, filteredJRs, filteredPlacements, costPlacements]);
 
     const byYearBU = useMemo(() => {
         const result: Record<number, Record<string, { search: number; placement: number; saving: number }>> = {};
@@ -161,12 +177,15 @@ export default function PlacementPage() {
             result[y][jr.bu].search++;
         });
         rawPlacements.forEach(er => {
-            const y = parseYear(er.hire_date);
-            if (!y || !er.bu) return;
-            if (!result[y]) result[y] = {};
-            if (!result[y][er.bu]) result[y][er.bu] = { search: 0, placement: 0, saving: 0 };
-            result[y][er.bu].placement++;
-            result[y][er.bu].saving += er.outsource_fee_20_percent;
+            if (!er.bu) return;
+            const ensure = (y: number) => {
+                if (!result[y]) result[y] = {};
+                if (!result[y][er.bu]) result[y][er.bu] = { search: 0, placement: 0, saving: 0 };
+            };
+            const ky = parseYear(kpiDate(er)); // placement count: Sign Date
+            if (ky) { ensure(ky); result[ky][er.bu].placement++; }
+            const cy = parseYear(er.hire_date); // cost saving: Start Date
+            if (cy) { ensure(cy); result[cy][er.bu].saving += er.outsource_fee_20_percent; }
         });
         return result;
     }, [yearList, buList, rawJRs, rawPlacements]);
@@ -181,22 +200,17 @@ export default function PlacementPage() {
                 if (selectedSubBU !== "all" && r.sub_bu !== selectedSubBU) return false;
                 return true;
             });
-            const yERs = rawPlacements.filter(r => {
-                const yr = parseYear(r.hire_date);
-                if (yr !== y) return false;
-                if (selectedBU !== "all" && r.bu !== selectedBU) return false;
-                if (selectedSubBU !== "all" && r.sub_bu !== selectedSubBU) return false;
-                if (selectedStatus !== "all" && r.hiring_status !== selectedStatus) return false;
-                return true;
-            });
+            // basePlacements already has BU / Sub BU / Status applied
+            const placedInYear = basePlacements.filter(r => parseYear(kpiDate(r)) === y); // Sign Date
+            const startedInYear = basePlacements.filter(r => parseYear(r.hire_date) === y); // Start Date
             result[y] = {
                 search: yJRs.length,
-                placement: yERs.length,
-                saving: yERs.reduce((s, r) => s + r.outsource_fee_20_percent, 0),
+                placement: placedInYear.length,
+                saving: startedInYear.reduce((s, r) => s + r.outsource_fee_20_percent, 0),
             };
         });
         return result;
-    }, [yearList, rawJRs, rawPlacements, selectedBU, selectedSubBU, selectedStatus]);
+    }, [yearList, rawJRs, basePlacements, selectedBU, selectedSubBU]);
 
     const byJobGrade = useMemo(() => {
         const result: Record<string, number> = {};
@@ -210,7 +224,7 @@ export default function PlacementPage() {
 
     const totalSearch = filteredJRs.length;
     const totalPlacement = filteredPlacements.length;
-    const totalSaving = useMemo(() => filteredPlacements.reduce((s, r) => s + r.outsource_fee_20_percent, 0), [filteredPlacements]);
+    const totalSaving = useMemo(() => costPlacements.reduce((s, r) => s + r.outsource_fee_20_percent, 0), [costPlacements]);
     const activeJR = useMemo(() => filteredJRs.filter(r => r.is_active === 'Active').length, [filteredJRs]);
 
     const buChartData = Object.entries(byBU).filter(([, v]) => v.placement > 0).map(([bu, v]) => ({ name: bu, value: v.placement }));

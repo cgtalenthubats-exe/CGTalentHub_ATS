@@ -601,6 +601,13 @@ export async function markAsResigned(
         .eq('employment_record_id', employment_record_id);
 
     if (error) return { success: false, error: error.message };
+
+    // Same profile loop as the Placement table: Ex-Central tag (drop Internal Candidate) + close the
+    // placement's experience at the resign date.
+    const { syncPlacementProfile } = await import('./placement-sync');
+    const sync = await syncPlacementProfile(employment_record_id, { mirror: false });
+    if (!sync.success) console.error('Resignation profile sync failed:', sync.error);
+
     revalidatePath('/internal');
     return { success: true };
 }

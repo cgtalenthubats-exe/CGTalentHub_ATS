@@ -3,10 +3,13 @@
 import { adminAuthClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { getCurrentUserRealName } from "./user-actions";
+import { syncPlacementProfile } from "./placement-sync";
 
 export type PlacementData = {
     jr_candidate_id: string;
-    hire_date: string | null;
+    hire_date: string | null; // = Start Date (DB column kept as hire_date)
+    sign_date?: string | null;
+    company_id?: number | null; // company_master id the person joined -> drives the candidate's new experience row
     base_salary: number;
     job_grade?: string;
     employee_id?: string;
@@ -106,6 +109,10 @@ export async function confirmPlacement(data: PlacementData) {
                 bu: bu,
                 sub_bu: sub_bu,
                 hire_date: data.hire_date || null,
+                // Sign Date = the day the status became Successful Placement, i.e. today
+                // (Bangkok), unless the recruiter typed a different date in the dialog.
+                company_id: data.company_id || null,
+                sign_date: data.sign_date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }),
                 base_salary: data.base_salary || null,
                 annual_salary: annual_salary || null,
                 outsource_fee_20_percent: outsource_fee || null,
@@ -147,11 +154,21 @@ export async function confirmPlacement(data: PlacementData) {
             timestamp: timestampStr
         }) as any);
 
+        // 9. Close the loop on the candidate's profile: new experience (Current, Present), previous
+        //    job closed at this start date, "Internal Candidate" tag. A failure here must not undo the
+        //    placement, so it is reported back as a warning instead of an error.
+        const sync = await syncPlacementProfile(nextErId);
+
         revalidatePath('/requisitions/placements');
         revalidatePath(`/requisitions/manage`);
         revalidatePath('/requisitions/table');
 
-        return { success: true };
+        return {
+            success: true,
+            profileSync: sync.success
+                ? { ok: true as const, skipped: sync.skipped, actions: sync.actions }
+                : { ok: false as const, error: sync.error },
+        };
 
     } catch (error: any) {
         console.error("Confirm Placement Error:", error);
