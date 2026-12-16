@@ -15,7 +15,7 @@ export const STAGE_THRESHOLDS = { attention: 7, delayed: 14, critical: 21 } as c
  */
 export const TERMINAL_STATUSES = new Set([
     "Successful Placement",
-    "Rejected",
+    "Rejected (by candidate)",
     "Not fit",
     "Not Open",
     "Not Pass Interview",

@@ -152,7 +152,7 @@ export function KanbanBoard({ jrId, jobTitle, bu, subBu, updatedBy }: KanbanBoar
                     'Interview': 'bg-purple-100 border-purple-300 text-purple-900 border-t-4 border-t-purple-600',
                     'Offer': 'bg-orange-100 border-orange-300 text-orange-900 border-t-4 border-t-orange-600',
                     'Hired': 'bg-green-100 border-green-300 text-green-900 border-t-4 border-t-green-600',
-                    'Rejected': 'bg-red-100 border-red-300 text-red-900 border-t-4 border-t-red-600',
+                    'Rejected (by candidate)': 'bg-red-100 border-red-300 text-red-900 border-t-4 border-t-red-600',
                 };
                 const headerColor = colorMap[stage] || 'bg-slate-100 border-slate-300 text-slate-800 border-t-4 border-t-slate-500';
 

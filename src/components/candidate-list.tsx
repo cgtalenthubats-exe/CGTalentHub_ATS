@@ -633,7 +633,7 @@ export function CandidateList({ jrId, jobTitle, bu, subBu, updatedBy, showSalary
 
     // Status Definitions (legacy — kept for dropdown styling only)
     const greyStatuses = ["Not Open", "Not Pass Interview", "Too Senior", "Hold"];
-    const redStatuses = ["Rejected", "Not fit"];
+    const redStatuses = ["Rejected (by candidate)", "Not fit"];
 
     // Per-candidate match flags for every filter dimension. Reused to build both
     // the final filtered list and each filter's cascading (exclude-self) option

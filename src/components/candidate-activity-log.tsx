@@ -35,7 +35,7 @@ interface CandidateActivityLogProps {
 // End states — a candidate isn't "sitting in" these waiting for something to happen next, so
 // showing "(34 Days)" for the current/latest entry would just be days-since-placed-or-rejected,
 // not a meaningful in-progress duration. Skip the day count only for these when they're the latest entry.
-const TERMINAL_STATUSES = new Set(['Successful Placement', 'Rejected', 'Not fit', 'Not Open', 'Not Pass Interview']);
+const TERMINAL_STATUSES = new Set(['Successful Placement', 'Rejected (by candidate)', 'Not fit', 'Not Open', 'Not Pass Interview']);
 
 export function CandidateActivityLog({ logs, jrCandidateId, isReadOnly = false, onChanged }: CandidateActivityLogProps) {
     const router = useRouter();

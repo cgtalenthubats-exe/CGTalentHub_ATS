@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Badge } from "@/components/ui/badge";
-import { Briefcase } from "lucide-react";
+import { Briefcase, ExternalLink } from "lucide-react";
 import { FeedbackSection } from "@/components/feedback-section";
 import { CandidateActivityLog } from "@/components/candidate-activity-log";
 import { Search } from "lucide-react";
@@ -48,7 +48,16 @@ export function HistoryTimeline({ history, candidateName, onChanged }: HistoryTi
                         </div>
                         <div className="flex flex-col">
                             <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-black uppercase text-indigo-600 tracking-[0.2em]">{record.jr_id}</span>
+                                <a
+                                    href={`/requisitions/manage?jr_id=${encodeURIComponent(record.jr_id)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={`Open ${record.jr_id} in a new tab`}
+                                    className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-indigo-600 tracking-[0.2em] hover:underline"
+                                >
+                                    {record.jr_id}
+                                    <ExternalLink className="h-3 w-3" />
+                                </a>
                                 <Badge variant="outline" className="text-[9px] bg-slate-50 text-slate-400 border-slate-200 font-bold px-2 py-0">ARCHIVED JR RECORD</Badge>
                             </div>
                             <h3 className="text-xl font-black text-slate-900 tracking-tight leading-tight">{record.position}</h3>

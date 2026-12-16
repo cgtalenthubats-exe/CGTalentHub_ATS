@@ -1106,7 +1106,7 @@ async function addShortProfileCardsSlides(pptx: PptxGenJS, candidates: ProfileCa
             const rightStack: { text: string; color: string }[] = [];
             if (c.latest_status) {
                 const isGray = GRAY_STATUSES.includes(c.latest_status);
-                const isRejected = c.latest_status === "Rejected";
+                const isRejected = c.latest_status === "Rejected (by candidate)";
                 rightStack.push({ text: c.latest_status, color: isRejected ? C.red : isGray ? C.slate500 : C.slate600 });
             }
             if (c.badge) rightStack.push({ text: c.badge, color: C.green });
@@ -1277,9 +1277,9 @@ const isTopProfile = (r: Stage3Result) => (r.list_type ?? "").toLowerCase().incl
 function bucketLongList(pool: Stage3Result[]): Stage3Result[] {
     const top = pool.filter(isTopProfile).sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
     const rest = pool.filter(r => !isTopProfile(r));
-    const standard = rest.filter(r => !GRAY_STATUSES.includes(r.latest_status ?? "") && r.latest_status !== "Rejected");
+    const standard = rest.filter(r => !GRAY_STATUSES.includes(r.latest_status ?? "") && r.latest_status !== "Rejected (by candidate)");
     const gray = rest.filter(r => GRAY_STATUSES.includes(r.latest_status ?? ""));
-    const rejected = rest.filter(r => r.latest_status === "Rejected");
+    const rejected = rest.filter(r => r.latest_status === "Rejected (by candidate)");
     return [...top, ...standard, ...gray, ...rejected];
 }
 
@@ -1323,7 +1323,7 @@ function addLongListSlide(pptx: PptxGenJS, results: Stage3Result[], titleBase: s
         const dataRows = pageResults.map((r, idx) => {
             const isTop = isTopProfile(r);
             const isGray = GRAY_STATUSES.includes(r.latest_status ?? "");
-            const isRejected = r.latest_status === "Rejected";
+            const isRejected = r.latest_status === "Rejected (by candidate)";
             // Precedence matches the reference n8n template: Top Profile green
             // wins over gray/red.
             const rowFill = isTop ? { color: "dcfce7" }

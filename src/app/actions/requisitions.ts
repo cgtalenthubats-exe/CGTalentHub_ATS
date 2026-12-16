@@ -211,7 +211,7 @@ export async function getJRStats(): Promise<DashboardStats> {
             { status: 'Interview', count: 180 },
             { status: 'Offer', count: 50 },
             { status: 'Hired', count: 220 },
-            { status: 'Rejected', count: 30 },
+            { status: 'Rejected (by candidate)', count: 30 },
         ],
         aging_by_stage: [
             { stage: 'Pool', days: 5 },

@@ -17,7 +17,7 @@ export function bucketLongList(pool: CandidateForReport[], statusColors: StatusC
     const top = pool.filter(isTopProfileCandidate).sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
     const rest = pool.filter(r => !isTopProfileCandidate(r));
 
-    const isRejected  = (r: CandidateForReport) => r.latest_status === "Rejected";
+    const isRejected  = (r: CandidateForReport) => r.latest_status === "Rejected (by candidate)";
     const isColored   = (r: CandidateForReport) =>
         (statusColors.get(r.latest_status ?? "")?.row_color_enabled ?? false)
         && !isRejected(r)

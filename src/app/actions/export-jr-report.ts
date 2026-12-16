@@ -990,7 +990,7 @@ function addLongListSlide(pptx: PptxGenJS, results: CandidateForReport[], titleB
         const dataRows = pageResults.map((r, idx) => {
             const isTop = isTopProfileCandidate(r);
             const isGray = LONGLIST_GRAY_STATUSES.includes(r.latest_status ?? "");
-            const isRejected = r.latest_status === "Rejected";
+            const isRejected = r.latest_status === "Rejected (by candidate)";
             const sc = statusColors.get(r.latest_status ?? "");
             // status_master currently colors Not fit/Not Open the same red as
             // Rejected (row_color_enabled), which would make the "gray"
