@@ -1,4 +1,4 @@
-# CGTalentHub ATS — Project Context
+# CG-ERS (Executive Recruit System, เดิมชื่อ CGATS / CGTalentHub ATS) — Project Context
 
 ## โปรเจคนี้คืออะไร
 ระบบ ATS (Applicant Tracking System) สำหรับบริษัท CG Talent Hub ที่เชี่ยวชาญด้าน Hospitality recruitment (โรงแรม, F&B, Luxury)

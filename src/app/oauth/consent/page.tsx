@@ -84,7 +84,7 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
             <Card className="w-full max-w-md">
                 <CardHeader className="text-center">
                     <CardTitle>{title}</CardTitle>
-                    <CardDescription>CG Talent Hub ATS</CardDescription>
+                    <CardDescription>CG-ERS · Executive Recruit System</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">{children}</CardContent>
             </Card>

@@ -2,7 +2,7 @@
 // Keep in sync with docs/mcp_connector_system.md and the sub-system docs it references.
 
 const overview = `
-# CG Talent Hub ATS — Guide for AI assistants
+# CG-ERS (Executive Recruit System, formerly CGATS) — Guide for AI assistants
 
 ## Who you are helping
 Recruiters at CG Talent Hub, an executive-level search team specialising in Hospitality (hotels, F&B, luxury) and
@@ -336,7 +336,7 @@ export const GUIDE_TOPICS: Record<string, string> = {
 };
 
 export const SERVER_INSTRUCTIONS =
-    "CG Talent Hub ATS — executive recruitment (hospitality, Central Group). This connector is a window onto the ATS " +
+    "CG-ERS (Executive Recruit System) — executive recruitment (hospitality, Central Group). This connector is a window onto the ATS " +
     "database; do analysis, files, reports and web research with your own abilities. " +
     "START by calling get_ats_guide (topic 'overview') once per conversation — it explains the data model, business " +
     "definitions and rules; never guess columns or values. For tasks like sourcing, talent mapping, market research or " +

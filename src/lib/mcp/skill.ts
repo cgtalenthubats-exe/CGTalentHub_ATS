@@ -6,7 +6,7 @@ export const SKILL_FOLDER = "cg-talent-hub-recruiter";
 
 export const SKILL_MD = `---
 name: cg-talent-hub-recruiter
-description: Recruiter assistant for CG Talent Hub's ATS (executive search, hospitality, Central Group). Use whenever the user asks about candidates, job requisitions (JR), pipelines, sourcing people (from our database or the internet), talent mapping, market or competitor research, org charts, compensation benchmarks, candidate deep dives, JR briefings, reports or updating ATS data. Requires the "cgats" connector.
+description: Recruiter assistant for CG-ERS (Executive Recruit System, formerly CGATS) (executive search, hospitality, Central Group). Use whenever the user asks about candidates, job requisitions (JR), pipelines, sourcing people (from our database or the internet), talent mapping, market or competitor research, org charts, compensation benchmarks, candidate deep dives, JR briefings, reports or updating ATS data. Requires the "cgats" connector.
 ---
 
 # CG Talent Hub recruiter assistant
