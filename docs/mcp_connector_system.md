@@ -55,11 +55,12 @@ Claude.ai / ChatGPT  ──OAuth (Supabase Auth, Google login, whitelist user_pr
 | `src/lib/mcp/playbooks.ts` | playbooks |
 | `src/lib/mcp/write-tools.ts` | JR / candidate / photo tools (v1.5 + set_candidate_photo) |
 | `src/lib/mcp/sensitive.ts` | block ตาราง credential (เงินเดือนไม่กั้นแล้ว) |
+| `src/lib/mcp/links.ts` | URL pattern ของหน้าเว็บ (origin มาจาก request ผ่าน actor context) — แก้ route ของหน้าเว็บต้องแก้ที่นี่ที่เดียว |
 | `src/lib/mcp/skill.ts` + `src/app/api/mcp-skill/route.ts` | Claude Skill (zip ดาวน์โหลดได้เฉพาะ user ที่ login แล้ว) |
 | `src/components/settings/ai-connector-guide.tsx` | หน้า Settings → AI Connector (วิธีติดตั้ง + ปิดการ train) |
 | `supabase/migrations/20261208100000_mcp_v2_audit_and_sql.sql` | `mcp_audit_log`, `mcp_read_sql`, `mcp_write` |
 
-## Tools (22 ตัว)
+## Tools (23 ตัว)
 
 | Tool | ประเภท | หมายเหตุ |
 |---|---|---|
@@ -69,6 +70,7 @@ Claude.ai / ChatGPT  ──OAuth (Supabase Auth, Google login, whitelist user_pr
 | get_candidate_profile | อ่าน | รวม compensation; status ปัจจุบันมาจาก status_log |
 | list_jrs, get_jr | อ่าน | get_jr ใช้ status ล่าสุดจาก status_log (ไม่ใช้ temp_status) |
 | check_candidates_exist | อ่าน | กติกาเดียวกับ CSV upload (`find_duplicate_candidates`) |
+| get_ats_link | อ่าน | สร้างลิงก์หน้าเว็บ (candidate / jr / jr_candidate / org_chart) ตรวจว่ามี record จริงก่อนคืน; org chart ค้นด้วยชื่อบริษัทได้ (หลาย chart → ให้ AI ถาม user) คืน `chart_file` ต้นฉบับด้วย; tool อ่านอื่น (search_candidates, get_candidate_profile, list_jrs, get_jr, check_candidates_exist) ใส่ `url` ทุกแถวอยู่แล้ว |
 | preview_write | อ่าน (rollback) | ChatGPT ก็ preview ได้; เก็บ preview ใน audit log อายุ 30 นาที |
 | commit_write | เขียน | เฉพาะคนที่สร้าง preview; ก่อนบันทึกเทียบแถวปัจจุบันกับตอน preview ทุกช่อง ถ้ามีคนแก้ระหว่างนั้น → Conflict ไม่บันทึก |
 | add_candidates_to_jr | เขียน | `confirm=false` = preview; มี blacklist/ซ้ำ check |
@@ -123,3 +125,9 @@ Experience / enhance profile แก้ผ่าน preview_write/commit_write �
 - `n8n_configs` เก็บ Google AI API key เป็น plaintext ควรย้ายไป env
 
 *Last updated: 2026-12-08 | MCP Connector v2 (+ v1.5 merged)*
+
+## ลิงก์หน้าเว็บ & ไฟล์แนบ (2026-12-23)
+
+- ลิงก์: `/candidates/{id}`, `/requisitions/manage?jr_id=`, `/requisitions/manage/candidate/{jr_candidate_id}?jr_id=`, `/org-chart-v2/{upload_id}` (org chart ลิงก์ไปที่ทั้ง chart ไม่ใช่ node)
+- ไฟล์แนบเป็น public URL ใน DB: `resume_url`, `resume_uploads`, `interview_feedback.feedback_file`, `pre_screen_log.feedback_file`, `org_chart_uploads.chart_file`, `job_requisitions.feedback_file/generated_jd_file` — ส่งเป็นลิงก์ให้ user ได้เลย
+- **ยังไม่มีการอัพโหลด/แทนไฟล์ผ่าน MCP** (มีแค่ `set_candidate_photo` จาก URL) ไอเดีย: `request_file_upload` (signed upload URL) + `attach_file` (preview → confirm) ให้ agent ที่เข้าถึงไฟล์ในเครื่อง (Claude Code/Desktop) อัพโหลดตรงเข้า Storage; limit ขนาดตั้งที่ bucket (`resumes`/`pre_screen_logs` = 5MB PDF) ยังไม่ได้ตัดสินใจ

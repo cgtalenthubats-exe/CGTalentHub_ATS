@@ -7,6 +7,7 @@ import { setPrimaryExperience } from "@/app/actions/candidate";
 import { triggerCandidateRefresh } from "@/app/actions/n8n-actions";
 import { processCsvUpload } from "@/app/actions/csv-actions";
 import { audit, currentActor } from "./context";
+import { links } from "./links";
 import { GUIDE_TOPICS } from "./guide";
 import { PLAYBOOKS, playbookIndex } from "./playbooks";
 import {
@@ -289,6 +290,7 @@ export const searchCandidates = {
             rows = pageIds.map((id) => ({
                 ...(byId.get(id) ?? { candidate_id: id }),
                 latest_experience: pickPrimary(expBy.get(id) ?? []),
+                url: links.candidate(id),
             }));
         }
         return ok({ summary: { ...stats, total }, ...page(rows, total, args.limit, args.offset) });
@@ -309,7 +311,7 @@ export const getCandidateProfile = {
     handler: async ({ candidate_id }: { candidate_id: string }) => {
         if (!isSafeId(candidate_id)) return fail("Invalid candidate_id");
 
-        const [p, enh, e, pre, refs] = await Promise.all([
+        const [p, enh, e, pre, refs, resumes] = await Promise.all([
             db.from("Candidate Profile").select("*").eq("candidate_id", candidate_id).maybeSingle().abortSignal(sig()),
             db.from("candidate_profile_enhance")
                 .select("headline,about_summary,experience_summary,skills_list,education_summary,languages,current_position,current_company,country,full_address")
@@ -317,10 +319,12 @@ export const getCandidateProfile = {
             db.from("candidate_experiences")
                 .select("id,position,company,company_id,country,city,work_location,start_date,end_date,is_current_job,is_primary_current,position_keyword,position_level,company_industry,note")
                 .eq("candidate_id", candidate_id).order("id", { ascending: false }).abortSignal(sig()),
-            db.from("pre_screen_log").select("pre_screen_id,screening_date,screener_Name,overall_impression,rating_score,feedback_text")
+            db.from("pre_screen_log").select("pre_screen_id,screening_date,screener_Name,overall_impression,rating_score,feedback_text,feedback_file")
                 .eq("candidate_id", candidate_id).abortSignal(sig()),
             db.from("reference_checks").select("id,referee_name,referee_position,referee_company,relationship,overall_rating,summary,checked_by,checked_at")
                 .eq("candidate_id", candidate_id).abortSignal(sig()),
+            db.from("resume_uploads").select("id,created_at,file_name,resume_url,uploader_email")
+                .eq("candidate_id", candidate_id).order("created_at", { ascending: false }).abortSignal(sig()),
         ]);
         if (p.error) return fail(p.error.message);
         if (!p.data) return fail(`candidate ${candidate_id} not found`);
@@ -332,7 +336,7 @@ export const getCandidateProfile = {
                        jc.added_by, jc.head_recruit_feedback, s.status AS current_status, s.timestamp AS status_date,
                        (SELECT coalesce(jsonb_agg(jsonb_build_object('date', f.interview_date, 'interviewer', f."Interviewer_name",
                                'type', f."Interviewer_type", 'recommendation', f.overall_recommendation, 'rating', f.rating_score,
-                               'feedback', f.feedback_text)), '[]'::jsonb)
+                               'feedback', f.feedback_text, 'feedback_file', f.feedback_file)), '[]'::jsonb)
                           FROM interview_feedback f WHERE f.jr_candidate_id = jc.jr_candidate_id) AS interview_feedback
                 FROM jr_candidates jc
                 LEFT JOIN job_requisitions jr ON jr.jr_id = jc.jr_id
@@ -344,11 +348,15 @@ export const getCandidateProfile = {
         }
 
         return ok({
+            url: links.candidate(candidate_id),
+            // Original files are public PDF links: profile.resume_url (current resume), resume_uploads (history),
+            // interview_feedback[].feedback_file inside jrs, pre_screens[].feedback_file. Give these to the user as links.
+            resume_uploads: resumes.data ?? [],
             profile: p.data,
             linkedin_summary: enh.data ?? null,
             experiences: e.data ?? [],
             primary_experience: pickPrimary(e.data ?? []),
-            jrs,
+            jrs: jrs.map((j) => (j.jr_id ? { ...j, jr_url: links.jr(j.jr_id), url: links.jrCandidate(j.jr_candidate_id, j.jr_id) } : j)),
             pre_screens: pre.data ?? [],
             reference_checks: refs.data ?? [],
         });
@@ -383,7 +391,7 @@ export const listJrs = {
         if (a.active_only) q = q.eq("is_active", "Active");
         const { data, count, error } = await q.abortSignal(sig());
         if (error) return fail(error.message);
-        return ok(page(data ?? [], count ?? 0, a.limit, a.offset));
+        return ok(page((data ?? []).map((r: any) => ({ ...r, url: links.jr(r.jr_id) })), count ?? 0, a.limit, a.offset));
     },
 };
 
@@ -427,11 +435,17 @@ export const getJr = {
         for (const r of rowsAll) statusCounts[r.current_status ?? "Unknown"] = (statusCounts[r.current_status ?? "Unknown"] ?? 0) + 1;
         const filtered = a.status ? rowsAll.filter((r) => r.current_status === a.status) : rowsAll;
 
+        const pageRows = filtered.slice(a.offset, a.offset + a.limit).map((r) => ({
+            ...r,
+            candidate_url: links.candidate(r.candidate_id),
+            url: links.jrCandidate(r.jr_candidate_id, a.jr_id),
+        }));
         return ok({
+            url: links.jr(a.jr_id),
             jr: jrRes.data,
             status_counts: statusCounts,
             total_candidates: rowsAll.length,
-            candidates: page(filtered.slice(a.offset, a.offset + a.limit), filtered.length, a.limit, a.offset),
+            candidates: page(pageRows, filtered.length, a.limit, a.offset),
         });
     },
 };
@@ -468,7 +482,7 @@ async function findExisting(people: Person[]) {
                 if (n && normalizeName(c.name ?? "").toLowerCase() === n) on.push("name");
                 if (li && c.linkedin && normalizeLinkedIn(c.linkedin).toLowerCase() === li) on.push("linkedin");
                 if (em && c.email && normalizeEmail(c.email) === em) on.push("email");
-                return on.length ? { candidate_id: c.candidate_id, name: c.name, linkedin: c.linkedin, match_on: on,
+                return on.length ? { candidate_id: c.candidate_id, url: links.candidate(c.candidate_id), name: c.name, linkedin: c.linkedin, match_on: on,
                     candidate_status: statusById.get(c.candidate_id)?.candidate_status ?? null } : null;
             })
             .filter(Boolean) as any[];
@@ -943,9 +957,75 @@ export const importLinkedinProfiles = {
     },
 };
 
+export const getAtsLink = {
+    name: "get_ats_link",
+    annotations: READ,
+    config: {
+        title: "Get links to ATS web pages",
+        description:
+            "Build verified links to pages of the ATS web app so the user can open what you are talking about. " +
+            "items[].type: 'candidate' (id = candidate_id), 'jr' (id = jr_id), 'jr_candidate' (id = jr_candidate_id, a person inside a JR), " +
+            "'org_chart' (id = upload_id, OR company = company name to search). Every link is checked against the DB first " +
+            "(not found → error for that item, never a made-up URL). Org charts: a company can have several charts " +
+            "(branch_name) — if a company search returns more than one, ask the user which; with one match you get the link directly. " +
+            "Use this after run_sql (which returns ids only). Tools like search_candidates / get_jr already include a 'url' per row.",
+        inputSchema: z.object({
+            items: z.array(z.object({
+                type: z.enum(["candidate", "jr", "jr_candidate", "org_chart"]),
+                id: z.string().optional(),
+                company: z.string().optional().describe("org_chart only: company name (partial match)"),
+            })).min(1).max(100),
+        }),
+    },
+    handler: async ({ items }: { items: { type: "candidate" | "jr" | "jr_candidate" | "org_chart"; id?: string; company?: string }[] }) => {
+        const results: any[] = [];
+        try {
+            for (const it of items) {
+                const base = { type: it.type, id: it.id ?? null };
+                if (it.type === "org_chart" && !it.id && it.company) {
+                    const s = it.company.replace(/[%,()]/g, " ").trim();
+                    const { data, error } = await db.from("org_chart_uploads")
+                        .select("upload_id,company_name,branch_name,status,modify_date,chart_file")
+                        .ilike("company_name", `%${s}%`).order("modify_date", { ascending: false, nullsFirst: false }).limit(20).abortSignal(sig());
+                    if (error) { results.push({ ...base, error: error.message }); continue; }
+                    const charts = (data ?? []).map((u: any) => ({ ...u, url: links.orgChart(u.upload_id) }));
+                    results.push(charts.length === 1
+                        ? { type: it.type, id: charts[0].upload_id, found: true, ...charts[0] }
+                        : { ...base, found: charts.length > 0, multiple: charts.length > 1, charts,
+                            note: charts.length ? "Several charts match — ask the user which one." : `No org chart for company matching '${it.company}'. Browse: ${links.orgChartList()}` });
+                    continue;
+                }
+                if (!it.id || !isSafeId(it.id)) { results.push({ ...base, error: "Missing or invalid id" }); continue; }
+
+                if (it.type === "candidate") {
+                    const { data } = await db.from("Candidate Profile").select("candidate_id,name").eq("candidate_id", it.id).maybeSingle().abortSignal(sig());
+                    results.push(data ? { ...base, found: true, name: data.name, url: links.candidate(it.id) } : { ...base, found: false });
+                } else if (it.type === "jr") {
+                    const { data } = await db.from("job_requisitions").select("jr_id,position_jr").eq("jr_id", it.id).maybeSingle().abortSignal(sig());
+                    results.push(data ? { ...base, found: true, position: data.position_jr, url: links.jr(it.id) } : { ...base, found: false });
+                } else if (it.type === "jr_candidate") {
+                    const n = Number(it.id);
+                    const { data } = Number.isInteger(n)
+                        ? await db.from("jr_candidates").select("jr_candidate_id,jr_id,candidate_id").eq("jr_candidate_id", n).maybeSingle().abortSignal(sig())
+                        : { data: null };
+                    results.push(data
+                        ? { ...base, found: true, jr_id: data.jr_id, candidate_id: data.candidate_id, url: links.jrCandidate(n, data.jr_id) }
+                        : { ...base, found: false });
+                } else {
+                    const { data } = await db.from("org_chart_uploads").select("upload_id,company_name,branch_name,status,modify_date,chart_file").eq("upload_id", it.id).maybeSingle().abortSignal(sig());
+                    results.push(data ? { ...base, found: true, ...data, url: links.orgChart(it.id) } : { ...base, found: false });
+                }
+            }
+        } catch (e: any) {
+            return fail(e.message);
+        }
+        return ok({ results });
+    },
+};
+
 export const tools = [
     getAtsGuide, getPlaybook,
-    runSql, searchCandidates, getCandidateProfile, listJrs, getJr, checkCandidatesExist,
+    runSql, searchCandidates, getCandidateProfile, listJrs, getJr, checkCandidatesExist, getAtsLink,
     previewWrite, commitWrite,
     addCandidatesToJr, updateJrStatus, setPrimaryExperienceTool,
     refreshCandidates, importLinkedinProfiles,
