@@ -146,7 +146,7 @@ export async function getJRSelectionDataLean() {
 
 const toBudget = (v: any): number | null => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
 
-// The budget is internal to the ATS — don't leak the new fields into the n8n JR webhook payload.
+// The budget is internal to CG-ERS — don't leak the new fields into the n8n JR webhook payload.
 const withoutBudget = (data: any) => {
     const { budget_min, budget_max, budget_note, ...rest } = data || {};
     return rest;

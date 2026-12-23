@@ -79,7 +79,7 @@ export default function OverviewPage() {
       {/* Welcome Header */}
       <div className="flex flex-col gap-2">
         <h1 className="text-4xl font-extrabold tracking-tight text-slate-900">Overview</h1>
-        <p className="text-lg text-slate-500 font-medium">CG Talent Hub Intelligence Platform.</p>
+        <p className="text-lg text-slate-500 font-medium">CG-ERS Intelligence Platform.</p>
       </div>
 
       {error && (

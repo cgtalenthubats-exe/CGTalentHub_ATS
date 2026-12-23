@@ -209,7 +209,7 @@ function addCoverSlide(pptx: PptxGenJS, jrId: string, jrTitle: string, total: nu
     slide.background = { color: C.slate900 };
     slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.1, h: "100%", fill: { color: C.indigo } });
 
-    slide.addText("CG TALENT HUB", {
+    slide.addText("CG-ERS", {
         x: 0.35, y: 0.3, w: 5, h: 0.35, fontSize: 9, bold: true, color: C.indigo, charSpacing: 4,
     });
     slide.addText("JR Candidate Report", {
@@ -1246,8 +1246,8 @@ export async function generateJRReportPPTX(
 
     const pptx = new PptxGenJS();
     pptx.layout  = "LAYOUT_WIDE";
-    pptx.author  = "CG Talent Hub";
-    pptx.company = "CG Talent Hub";
+    pptx.author  = "CG-ERS";
+    pptx.company = "CG-ERS";
     pptx.subject = `JR Candidate Report — ${jrId}`;
     pptx.title   = `${jrId} Candidate Report`;
 

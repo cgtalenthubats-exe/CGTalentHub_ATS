@@ -79,7 +79,7 @@ export const getAtsGuide = {
     name: "get_ats_guide",
     annotations: READ,
     config: {
-        title: "ATS guide (data model, definitions, rules)",
+        title: "CG-ERS guide (data model, definitions, rules)",
         description:
             "Read this first in every conversation (topic 'overview'). Explains the database, how tables join, business " +
             "definitions (candidate_status labels, JR pipeline statuses, Internal / Ex-Central, Over-aged…), SQL patterns, " +
@@ -119,7 +119,7 @@ export const runSql = {
     config: {
         title: "Run read-only SQL",
         description:
-            "Run any read-only SQL (one SELECT / WITH … SELECT) against the ATS Postgres database — all tables, joins, " +
+            "Run any read-only SQL (one SELECT / WITH … SELECT) against the CG-ERS Postgres database — all tables, joins, " +
             "aggregates. Results are paged (default 500 rows): keep calling with next_offset while has_more is true when you " +
             "need every row; prefer GROUP BY/COUNT in SQL for analysis. Quote \"Candidate Profile\". See get_ats_guide " +
             "topics 'schema' and 'sql'.",
@@ -771,7 +771,7 @@ export const updateJrStatus = {
     },
     handler: async (a: { jr_candidate_ids: number[]; status: string; note?: string; confirm: boolean }) => {
         if (a.status === "Successful Placement") {
-            return fail("Successful Placement must be set in the ATS web app via 'Confirm Placement' (it also creates the employment record).");
+            return fail("Successful Placement must be set in the CG-ERS web app via 'Confirm Placement' (it also creates the employment record).");
         }
         const { data: sm } = await db.from("status_master").select("status,stage_order").order("stage_order");
         const target = (sm ?? []).find((s: any) => s.status === a.status);
@@ -961,9 +961,9 @@ export const getAtsLink = {
     name: "get_ats_link",
     annotations: READ,
     config: {
-        title: "Get links to ATS web pages",
+        title: "Get links to CG-ERS web pages",
         description:
-            "Build verified links to pages of the ATS web app so the user can open what you are talking about. " +
+            "Build verified links to pages of the CG-ERS web app so the user can open what you are talking about. " +
             "items[].type: 'candidate' (id = candidate_id), 'jr' (id = jr_id), 'jr_candidate' (id = jr_candidate_id, a person inside a JR), " +
             "'org_chart' (id = upload_id, OR company = company name to search). Every link is checked against the DB first " +
             "(not found → error for that item, never a made-up URL). Org charts: a company can have several charts " +

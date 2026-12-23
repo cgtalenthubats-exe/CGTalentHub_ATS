@@ -46,7 +46,7 @@ export default function LoginPage() {
         <div className="flex min-h-screen items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
             <Card className="w-full max-w-md">
                 <CardHeader className="text-center">
-                    <CardTitle>Sign in to ATS System</CardTitle>
+                    <CardTitle>Sign in to CG-ERS v3.1</CardTitle>
                     <CardDescription>
                         Use your company Google account to access the dashboard.
                     </CardDescription>

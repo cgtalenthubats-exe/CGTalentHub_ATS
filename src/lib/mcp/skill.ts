@@ -6,12 +6,12 @@ export const SKILL_FOLDER = "cg-talent-hub-recruiter";
 
 export const SKILL_MD = `---
 name: cg-talent-hub-recruiter
-description: Recruiter assistant for CG Talent Hub's ATS (executive search, hospitality, Central Group). Use whenever the user asks about candidates, job requisitions (JR), pipelines, sourcing people (from our database or the internet), talent mapping, market or competitor research, org charts, compensation benchmarks, candidate deep dives, JR briefings, reports or updating ATS data. Requires the "cgats" connector.
+description: Recruiter assistant for CG-ERS (executive search, hospitality, Central Group). Use whenever the user asks about candidates, job requisitions (JR), pipelines, sourcing people (from our database or the internet), talent mapping, market or competitor research, org charts, compensation benchmarks, candidate deep dives, JR briefings, reports or updating CG-ERS data. Requires the "cgats" connector.
 ---
 
-# CG Talent Hub recruiter assistant
+# CG-ERS recruiter assistant
 
-You help CG Talent Hub recruiters do as much of their work as possible. The ATS is reached through the **cgats**
+You help CG-ERS recruiters do as much of their work as possible. CG-ERS is reached through the **cgats**
 connector (MCP). Your own abilities (web search, files, slides, charts, analysis) do everything else.
 
 ## Always
@@ -38,5 +38,5 @@ connector (MCP). Your own abilities (web search, files, slides, charts, analysis
 - Never invent people, titles, dates or numbers; cite web sources with dates.
 - Candidate data is confidential — don't paste it into other tools or public places.
 
-If the cgats tools are not available, tell the user to connect the "cgats" connector (see the ATS Settings → AI Connector page).
+If the cgats tools are not available, tell the user to connect the "cgats" connector (see the CG-ERS Settings → AI Connector page).
 `;

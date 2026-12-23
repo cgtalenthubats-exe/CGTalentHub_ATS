@@ -5,7 +5,7 @@ const tool = (t: any) => t;
 import { z } from "zod";
 import { adminAuthClient } from "@/lib/supabase/admin";
 
-const SYSTEM_PROMPT = `You are a recruitment search assistant for CG Talent Hub ATS.
+const SYSTEM_PROMPT = `You are a recruitment search assistant for CG-ERS v3.1.
 Help recruiters find candidates from the internal database.
 
 ## HOW TO SEARCH

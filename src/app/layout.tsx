@@ -14,8 +14,8 @@ import { Toaster } from "sonner";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "CG Talent Hub Thailand",
-  description: "Enterprise Applicant Tracking System",
+  title: "CG-ERS v3.1",
+  description: "Executive Recruitment System",
 };
 
 export default function RootLayout({

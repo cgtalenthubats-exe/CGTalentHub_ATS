@@ -70,7 +70,7 @@ export function UnmappedCandidates({ companyId, uploadId }: UnmappedCandidatesPr
                     <CardTitle className="text-sm font-bold text-indigo-900 dark:text-indigo-300">Unmapped Employees</CardTitle>
                 </div>
                 <CardDescription className="text-[11px] leading-tight mt-1">
-                    Found {candidates.length} active employees from your ATS not yet on this chart.
+                    Found {candidates.length} active employees from your CG-ERS not yet on this chart.
                 </CardDescription>
             </CardHeader>
             <CardContent className="px-3 pt-3 pb-3">

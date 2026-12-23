@@ -67,7 +67,7 @@ async function sendGmailWithAttachment(params: {
 
     const rawMsg = [
         `MIME-Version: 1.0`,
-        `From: CG Talent Hub <${from}>`,
+        `From: CG-ERS <${from}>`,
         `To: ${emails.join(", ")}`,
         `Subject: ${subjectEncoded}`,
         `Content-Type: multipart/mixed; boundary="${boundary}"`,

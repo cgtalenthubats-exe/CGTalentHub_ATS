@@ -36,7 +36,7 @@ export function AiConnectorGuide() {
                         <Bot className="w-5 h-5 text-indigo-500" /> AI Connector (Claude / ChatGPT)
                     </CardTitle>
                     <CardDescription>
-                        ต่อ ATS เข้ากับ Claude หรือ ChatGPT ของคุณ ให้ AI ช่วยค้นข้อมูล หาคนจาก internet ทำ research ทำ report
+                        ต่อ CG-ERS เข้ากับ Claude หรือ ChatGPT ของคุณ ให้ AI ช่วยค้นข้อมูล หาคนจาก internet ทำ research ทำ report
                         และอัปเดตข้อมูลแทนได้ ทุกการแก้ไขต้องผ่านการยืนยันของคุณ และถูกบันทึกเป็นชื่อคุณ (via AI)
                     </CardDescription>
                 </CardHeader>
@@ -60,7 +60,7 @@ export function AiConnectorGuide() {
                         <ol className="list-decimal pl-5 space-y-1">
                             <li>claude.ai → Settings → Connectors → Add custom connector</li>
                             <li>ตั้งชื่อ <b>cgats</b> แล้ววาง Connector URL ด้านบน</li>
-                            <li>กด Connect → login Google ด้วยบัญชีที่ใช้เข้า ATS → กดอนุญาต</li>
+                            <li>กด Connect → login Google ด้วยบัญชีที่ใช้เข้า CG-ERS → กดอนุญาต</li>
                             <li>ดาวน์โหลด Skill ด้านล่าง → Settings → Capabilities → Skills → Upload skill</li>
                         </ol>
                         <a href="/api/mcp-skill">
@@ -81,7 +81,7 @@ export function AiConnectorGuide() {
                             <li>chatgpt.com (เว็บ) → <b>Plugins</b> → ปุ่ม <b>+</b> → <b>Add custom MCP server</b></li>
                             <li>ตั้งชื่อ <b>cgats</b> แล้ววาง Connector URL ด้านบนในช่อง Connection</li>
                             <li>Authentication เลือก <b>OAuth</b> → ติ๊กยอมรับคำเตือน → <b>Create</b></li>
-                            <li>login Google ด้วยบัญชีที่ใช้เข้า ATS → กดอนุญาต</li>
+                            <li>login Google ด้วยบัญชีที่ใช้เข้า CG-ERS → กดอนุญาต</li>
                             <li>ในแชทใหม่ กด + แล้วเลือก cgats ก่อนสั่งงาน</li>
                         </ol>
                         <p className="text-xs text-slate-500">
