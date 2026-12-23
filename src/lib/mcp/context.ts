@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { getPublicOrigin } from "mcp-handler";
 import { adminAuthClient } from "@/lib/supabase/admin";
 
 /** Who is calling the MCP server, resolved once per HTTP request in /api/mcp. */
@@ -8,7 +9,10 @@ export type McpActor = {
     client: string;        // "Claude" | "ChatGPT" | "AI"
     label: string;         // stamped into *_by columns, e.g. "Sumeth (via AI · Claude)"
     canWrite: boolean;     // false for the shared static team token (no identity)
+    origin: string;        // public origin of this deployment, used to build links into the web app
 };
+
+const FALLBACK_ORIGIN = "https://cg-talent-hub-ats.vercel.app";
 
 const store = new AsyncLocalStorage<McpActor>();
 
@@ -17,7 +21,7 @@ export function runWithActor<T>(actor: McpActor, fn: () => T): T {
 }
 
 export function currentActor(): McpActor {
-    return store.getStore() ?? { email: "unknown", name: "unknown", client: "AI", label: "unknown (via AI)", canWrite: false };
+    return store.getStore() ?? { email: "unknown", name: "unknown", client: "AI", label: "unknown (via AI)", canWrite: false, origin: FALLBACK_ORIGIN };
 }
 
 export function detectClient(req: Request): string {
@@ -34,7 +38,10 @@ export async function resolveActor(email: string, req: Request, canWrite: boolea
         if (data?.real_name) name = data.real_name;
     }
     const client = detectClient(req);
-    return { email, name, client, label: `${name} (via AI · ${client})`, canWrite };
+    // Local dev / tests send http://localhost; keep whatever origin the request actually came in on.
+    let origin = FALLBACK_ORIGIN;
+    try { origin = getPublicOrigin(req); } catch { /* keep fallback */ }
+    return { email, name, client, label: `${name} (via AI · ${client})`, canWrite, origin };
 }
 
 type AuditEntry = {
