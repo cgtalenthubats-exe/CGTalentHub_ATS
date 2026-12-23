@@ -9,7 +9,8 @@ export interface PlacementRecord {
     bu: string;
     sub_bu: string;
     candidate_name: string;
-    hire_date: string;
+    hire_date: string; // = Start Date (real first day of work) -> cost saving is counted by this
+    sign_date: string | null; // contract signed / JR closed -> KPI (placement count) is counted by this
     hiring_status: string;
     outsource_fee_20_percent: number;
     job_grade: number | null;
@@ -58,7 +59,7 @@ export async function getRawPlacementData(): Promise<RawPlacementData> {
     const [rawPlacements, rawJrs] = await Promise.all([
         fetchAllRows(
             'employment_record',
-            'employment_record_id, jr_id, candidate_id, position, bu, sub_bu, candidate_name, hire_date, hiring_status, outsource_fee_20_percent, job_grade, annual_salary',
+            'employment_record_id, jr_id, candidate_id, position, bu, sub_bu, candidate_name, hire_date, sign_date, hiring_status, outsource_fee_20_percent, job_grade, annual_salary',
             'employment_record_id',
         ),
         fetchAllRows('job_requisitions', 'jr_id, bu, sub_bu, request_date', 'jr_id'),

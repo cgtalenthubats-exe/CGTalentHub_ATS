@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { updateEmploymentRecord, updateCandidateDOB } from "@/app/actions/employment";
 import { toast } from "@/lib/notifications";
+import { formatNumberInput, stripNumberFormat } from "@/lib/number-input";
+import { CompanyPicker, type PickedCompany } from "@/components/company-picker";
 import { CheckCircle2, Calculator, Loader2, Save, CalendarIcon } from "lucide-react";
 
 interface EditPlacementDialogProps {
@@ -24,8 +26,10 @@ export function EditPlacementDialog({
     onSuccess
 }: EditPlacementDialogProps) {
     const [loading, setLoading] = useState(false);
+    const [company, setCompany] = useState<PickedCompany>(null);
     const [formData, setFormData] = useState({
-        hire_date: "",
+        hire_date: "", // Start Date
+        sign_date: "",
         base_salary: "",
         hiring_manager: "",
         employee_id: "",
@@ -39,8 +43,10 @@ export function EditPlacementDialog({
 
     useEffect(() => {
         if (open && initialData) {
+            setCompany(initialData.company_id ? { id: initialData.company_id, name: initialData.company_name || `Company #${initialData.company_id}` } : null);
             setFormData({
                 hire_date: initialData.hire_date || "",
+                sign_date: initialData.sign_date || "",
                 base_salary: initialData.base_salary ? initialData.base_salary.toString() : "",
                 hiring_manager: initialData.hiring_manager || "",
                 employee_id: initialData.employee_id || "",
@@ -68,6 +74,8 @@ export function EditPlacementDialog({
 
         const recordRes = await updateEmploymentRecord(initialData.employment_record_id, {
             hire_date: formData.hire_date || null,
+            sign_date: formData.sign_date || null,
+            company_id: company?.id ?? null,
             base_salary: baseSalary || null,
             job_grade: formData.job_grade || null,
             employee_id: formData.employee_id || null,
@@ -136,9 +144,26 @@ export function EditPlacementDialog({
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="space-y-2">
+                        <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Company (joined)</Label>
+                        <CompanyPicker value={company} onChange={setCompany} placeholder="Search company in company_master..." />
+                        <p className="text-[11px] text-slate-400">
+                            Company, Position and Start Date here also update the candidate's experience row created for this placement.
+                        </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                         <div className="space-y-2">
-                            <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Hire Date</Label>
+                            <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Sign Date</Label>
+                            <Input
+                                type="date"
+                                value={formData.sign_date}
+                                onChange={(e) => setFormData({ ...formData, sign_date: e.target.value })}
+                                className="h-11 rounded-xl bg-slate-50 border-slate-200"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Start Date</Label>
                             <Input
                                 type="date"
                                 value={formData.hire_date}
@@ -158,10 +183,11 @@ export function EditPlacementDialog({
                         <div className="space-y-2 col-span-2 lg:col-span-1">
                             <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Base Salary (THB)</Label>
                             <Input
-                                type="number"
+                                type="text"
+                                inputMode="decimal"
                                 placeholder="Optional"
-                                value={formData.base_salary}
-                                onChange={(e) => setFormData({ ...formData, base_salary: e.target.value })}
+                                value={formatNumberInput(formData.base_salary)}
+                                onChange={(e) => setFormData({ ...formData, base_salary: stripNumberFormat(e.target.value) })}
                                 className="h-11 rounded-xl bg-slate-50 border-slate-200 font-bold text-slate-900"
                             />
                         </div>

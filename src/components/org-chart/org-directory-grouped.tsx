@@ -282,6 +282,14 @@ export function OrgDirectoryGrouped({ uploads }: Props) {
                                                                     {u.branch_name}
                                                                 </span>
                                                             )}
+                                                            {u.ex_central_count > 0 && (
+                                                                <span
+                                                                    title={`มี Ex-Central ${u.ex_central_count} คนใน org นี้`}
+                                                                    className="mt-0.5 self-start text-[9px] font-extrabold text-purple-600 bg-purple-100 border border-purple-200 rounded px-1.5 py-px leading-tight"
+                                                                >
+                                                                    EX-C · {u.ex_central_count}
+                                                                </span>
+                                                            )}
                                                         </span>
                                                         {u.status === 'Processing' && (
                                                             <span className="text-[9px] px-1.5 py-0.5 bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 font-bold rounded animate-pulse shrink-0">

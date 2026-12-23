@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { confirmPlacement } from "@/app/actions/placement";
 import { toast } from "@/lib/notifications";
+import { formatNumberInput, stripNumberFormat } from "@/lib/number-input";
+import { CompanyPicker, type PickedCompany } from "@/components/company-picker";
 import { CheckCircle2, Calculator, Loader2 } from "lucide-react";
 
 interface ConfirmPlacementDialogProps {
@@ -32,8 +34,10 @@ export function ConfirmPlacementDialog({
     onSuccess
 }: ConfirmPlacementDialogProps) {
     const [loading, setLoading] = useState(false);
+    const [company, setCompany] = useState<PickedCompany>(null);
     const [formData, setFormData] = useState({
-        hire_date: "",
+        hire_date: "", // Start Date
+        sign_date: "",
         base_salary: "",
         hiring_manager: "",
         employee_id: "",
@@ -48,12 +52,15 @@ export function ConfirmPlacementDialog({
     // Update state when props change (in case of re-open with different candidate/context)
     useEffect(() => {
         if (open) {
+            setCompany(null);
             setFormData(prev => ({
                 ...prev,
                 position,
                 bu,
                 sub_bu: subBu,
                 hire_date: "", // Reset optional fields or keep pre-filled? User said "put it in later", so empty default is fine.
+                // Sign Date = day the status becomes Successful Placement -> default to today (editable)
+                sign_date: new Date().toLocaleDateString('en-CA'),
                 base_salary: ""
             }));
         }
@@ -70,6 +77,8 @@ export function ConfirmPlacementDialog({
         const res = await confirmPlacement({
             jr_candidate_id: jrCandidateId,
             hire_date: formData.hire_date || null, // Allow null
+            sign_date: formData.sign_date || null,
+            company_id: company?.id ?? null,
             base_salary: baseSalary, // 0 if empty
             job_grade: formData.job_grade,
             employee_id: formData.employee_id,
@@ -83,6 +92,11 @@ export function ConfirmPlacementDialog({
 
         if (res.success) {
             toast.success(`Successfully hired ${candidateName}!`);
+            // The placement is saved either way; tell the recruiter what happened to the candidate's profile.
+            const ps = res.profileSync;
+            if (ps && !ps.ok) toast.error("Placement saved, but updating the candidate profile failed: " + ps.error);
+            else if (ps?.skipped) toast.info(`Candidate profile: ${ps.skipped}. Set the company and Start Date in Edit Placement to add the experience.`);
+            else if (ps?.actions?.length) toast.success("Candidate profile updated (experience + Internal tag).");
             onSuccess();
             onOpenChange(false);
         } else {
@@ -133,9 +147,26 @@ export function ConfirmPlacementDialog({
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                        <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Company (joined)</Label>
+                        <CompanyPicker value={company} onChange={setCompany} placeholder="Search company in company_master..." />
+                        <p className="text-[11px] text-slate-400">
+                            With Company + Start Date, the candidate's experience is added automatically (previous job closed at this Start Date) and tagged Internal Candidate.
+                        </p>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-4">
                         <div className="space-y-2">
-                            <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Hire Date</Label>
+                            <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Sign Date</Label>
+                            <Input
+                                type="date"
+                                value={formData.sign_date}
+                                onChange={(e) => setFormData({ ...formData, sign_date: e.target.value })}
+                                className="h-11 rounded-xl bg-slate-50 border-slate-200"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Start Date</Label>
                             <Input
                                 type="date"
                                 value={formData.hire_date}
@@ -146,10 +177,11 @@ export function ConfirmPlacementDialog({
                         <div className="space-y-2">
                             <Label className="text-xs font-black uppercase tracking-widest text-slate-500">Base Salary (THB)</Label>
                             <Input
-                                type="number"
+                                type="text"
+                                inputMode="decimal"
                                 placeholder="Optional"
-                                value={formData.base_salary}
-                                onChange={(e) => setFormData({ ...formData, base_salary: e.target.value })}
+                                value={formatNumberInput(formData.base_salary)}
+                                onChange={(e) => setFormData({ ...formData, base_salary: stripNumberFormat(e.target.value) })}
                                 className="h-11 rounded-xl bg-slate-50 border-slate-200 font-bold text-slate-900"
                             />
                         </div>

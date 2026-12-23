@@ -623,7 +623,7 @@ export default function CandidateDetailPage({ params }: { params: Promise<{ id: 
                                         { label: "Sub-BU", value: employmentRecord.sub_bu },
                                         { label: "Job Grade", value: employmentRecord.job_grade != null ? `JG ${employmentRecord.job_grade}` : null },
                                         { label: "Employee ID", value: employmentRecord.employee_id },
-                                        { label: "Hire Date", value: employmentRecord.hire_date ? new Date(employmentRecord.hire_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : null },
+                                        { label: "Start Date", value: employmentRecord.hire_date ? new Date(employmentRecord.hire_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : null },
                                         { label: "Resign Date", value: employmentRecord.resign_date ? new Date(employmentRecord.resign_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : null },
                                         { label: "Resignation Reason", value: employmentRecord.resignation_reason },
                                     ].map(({ label, value }) => (

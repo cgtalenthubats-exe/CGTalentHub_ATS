@@ -35,6 +35,7 @@ import {
     Filter,
     FileDown
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EditPlacementDialog } from "@/components/edit-placement-dialog";
@@ -81,33 +82,37 @@ export default function PlacementsPage() {
         loadRecords();
     }, []);
 
-    const exportAllRecordsCSV = async () => {
+    // Exports ALL records (Active + Resigned), not just the filtered view. .xlsx like the other
+    // recent exports; salary columns stay real numbers.
+    const exportAllRecordsXLSX = async () => {
         setIsExporting(true);
         try {
             const allRecords = await getEmploymentRecords(); // no filter = Active + Resigned
-            const header = [
-                'jr_id', 'position', 'candidate_id', 'candidate_name', 'date_of_birth',
-                'bu', 'sub_bu', 'base_salary', 'annual_salary', 'outsource_fee_20_percent',
-                'job_grade', 'employee_id', 'hire_date', 'hiring_status', 'resign_date', 'resignation_reason'
-            ];
-            const rows = allRecords.map((r: any) => [
-                r.jr_id, r.position, r.candidate_id, r.candidate_name, r.date_of_birth || '',
-                r.bu, r.sub_bu, r.base_salary ?? '', r.annual_salary ?? '', r.outsource_fee_20_percent ?? '',
-                r.job_grade || '', r.employee_id || '', r.hire_date || '', r.hiring_status,
-                r.resign_date || '', r.resignation_reason || ''
-            ]);
-
-            const csvContent = [header, ...rows]
-                .map(row => row.map((val: any) => `"${String(val ?? '').replace(/"/g, '""')}"`).join(','))
-                .join('\n');
-
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `placements-all-${new Date().toISOString().slice(0, 10)}.csv`;
-            link.click();
-            URL.revokeObjectURL(url);
+            const rows = allRecords.map((r: any) => ({
+                jr_id: r.jr_id || '',
+                position: r.position || '',
+                candidate_id: r.candidate_id || '',
+                candidate_name: r.candidate_name || '',
+                date_of_birth: r.date_of_birth || '',
+                company: r.company_name || '',
+                bu: r.bu || '',
+                sub_bu: r.sub_bu || '',
+                base_salary: r.base_salary ?? '',
+                annual_salary: r.annual_salary ?? '',
+                outsource_fee_20_percent: r.outsource_fee_20_percent ?? '',
+                job_grade: r.job_grade ?? '',
+                employee_id: r.employee_id || '',
+                sign_date: r.sign_date || '',
+                start_date: r.hire_date || '',
+                hiring_status: r.hiring_status || '',
+                resign_date: r.resign_date || '',
+                resignation_reason: r.resignation_reason || '',
+            }));
+            const ws = XLSX.utils.json_to_sheet(rows);
+            ws['!cols'] = [10, 34, 12, 26, 12, 28, 8, 8, 12, 12, 14, 9, 12, 12, 12, 10, 12, 24].map(wch => ({ wch }));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Placements");
+            XLSX.writeFile(wb, `placements-all-${new Date().toISOString().slice(0, 10)}.xlsx`);
         } finally {
             setIsExporting(false);
         }
@@ -183,8 +188,8 @@ export default function PlacementsPage() {
                             className="pl-10 h-10 bg-white border-slate-200 rounded-xl shadow-sm focus:ring-primary/20 transition-all font-medium text-xs"
                         />
                     </div>
-                    <Button variant="outline" className="h-10" disabled={isExporting} onClick={exportAllRecordsCSV}>
-                        <FileDown className="mr-2 h-4 w-4" /> {isExporting ? "Exporting..." : "Export CSV"}
+                    <Button variant="outline" className="h-10" disabled={isExporting} onClick={exportAllRecordsXLSX}>
+                        <FileDown className="mr-2 h-4 w-4" /> {isExporting ? "Exporting..." : "Export Excel"}
                     </Button>
                 </div>
             </div>
@@ -207,7 +212,7 @@ export default function PlacementsPage() {
                     onChange={(v) => setSubBuFilters(prev => prev.includes(v) ? prev.filter(x => x !== v) : [...prev, v])}
                 />
                 <FilterMultiSelect
-                    label="Hiring Year"
+                    label="Start Year"
                     options={uniqueHireYears.map(String)}
                     selected={hireYearFilters}
                     onChange={(v) => setHireYearFilters(prev => prev.includes(v) ? prev.filter(x => x !== v) : [...prev, v])}
@@ -223,14 +228,13 @@ export default function PlacementsPage() {
                     toMonth={toMonth}
                     onFromChange={setFromMonth}
                     onToChange={setToMonth}
-                    yearOnly
                 />
             </div>
 
             <ActiveFilterChips groups={[
                 { label: "Business Unit", values: buFilters, onRemove: v => setBuFilters(prev => prev.filter(x => x !== v)) },
                 { label: "Sub BU", values: subBuFilters, onRemove: v => setSubBuFilters(prev => prev.filter(x => x !== v)) },
-                { label: "Hiring Year", values: hireYearFilters, onRemove: v => setHireYearFilters(prev => prev.filter(x => x !== v)) },
+                { label: "Start Year", values: hireYearFilters, onRemove: v => setHireYearFilters(prev => prev.filter(x => x !== v)) },
                 { label: "Position", values: positionFilters, onRemove: v => setPositionFilters(prev => prev.filter(x => x !== v)) },
             ]} />
 
@@ -268,22 +272,24 @@ export default function PlacementsPage() {
                                     <TableHead className="font-black text-slate-600 uppercase text-[10px] tracking-widest py-6">Fee (20%)</TableHead>
                                     <TableHead className="font-black text-slate-600 uppercase text-[10px] tracking-widest py-6">Job Grade</TableHead>
                                     <TableHead className="font-black text-slate-600 uppercase text-[10px] tracking-widest py-6">Emp. ID</TableHead>
-                                    <TableHead className="font-black text-slate-600 uppercase text-[10px] tracking-widest py-6">Hire Date</TableHead>
+                                    <TableHead className="font-black text-slate-600 uppercase text-[10px] tracking-widest py-6">Sign Date</TableHead>
+                                    <TableHead className="font-black text-slate-600 uppercase text-[10px] tracking-widest py-6">Start Date</TableHead>
                                     <TableHead className="font-black text-slate-600 uppercase text-[10px] tracking-widest py-6">Status</TableHead>
                                     <TableHead className="font-black text-slate-600 uppercase text-[10px] tracking-widest py-6 pr-8 text-right">Action</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {loading ? (
-                                    <TableRow><TableCell colSpan={7} className="h-64 text-center text-slate-400 font-bold uppercase tracking-widest">Loading Records...</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={12} className="h-64 text-center text-slate-400 font-bold uppercase tracking-widest">Loading Records...</TableCell></TableRow>
                                 ) : filteredRecords.length === 0 ? (
-                                    <TableRow><TableCell colSpan={7} className="h-64 text-center text-slate-400 font-bold uppercase tracking-widest">No active placements found</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={12} className="h-64 text-center text-slate-400 font-bold uppercase tracking-widest">No active placements found</TableCell></TableRow>
                                 ) : filteredRecords.map((r) => (
                                     <TableRow key={r.employment_record_id} className="group hover:bg-slate-50/50 transition-colors border-slate-100">
                                         <TableCell className="py-5 pl-8">
                                             <div className="flex flex-col">
                                                 <span className="text-xs font-black text-primary mb-0.5">{r.jr_id}</span>
                                                 <span className="font-bold text-slate-700">{r.position}</span>
+                                                {r.company_name && <span className="text-[10px] font-medium text-slate-400">{r.company_name}</span>}
                                             </div>
                                         </TableCell>
                                         <TableCell>
@@ -333,6 +339,12 @@ export default function PlacementsPage() {
                                         </TableCell>
                                         <TableCell>
                                             <span className="font-mono text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">{r.employee_id || "-"}</span>
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex items-center gap-2 text-slate-600 font-bold text-xs whitespace-nowrap">
+                                                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                                                {formatDateForDisplay(r.sign_date)}
+                                            </div>
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex items-center gap-2 text-slate-600 font-bold text-xs whitespace-nowrap">

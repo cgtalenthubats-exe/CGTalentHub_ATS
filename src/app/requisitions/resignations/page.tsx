@@ -20,8 +20,14 @@ import {
     ArrowLeft,
     ScrollText,
     History,
-    Briefcase
+    Briefcase,
+    FileDown,
+    Linkedin,
+    Loader2
 } from "lucide-react";
+import * as XLSX from "xlsx";
+import { triggerCandidateRefresh } from "@/app/actions/n8n-actions";
+import { toast } from "@/lib/notifications";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { AtsBreadcrumb } from "@/components/ats-breadcrumb";
@@ -72,6 +78,50 @@ export default function ResignationsPage() {
     const [toMonth, setToMonth] = useState("");
 
     const [counts, setCounts] = useState({ active: 0, resigned: 0 });
+    const [refreshingId, setRefreshingId] = useState<string | null>(null);
+
+    // Re-pull the LinkedIn profile for one resigned candidate (n8n "Candidate Refresh").
+    const refreshProfile = async (r: any) => {
+        if (!r.candidate_id || !r.linkedIn) return;
+        setRefreshingId(r.employment_record_id);
+        try {
+            const res = await triggerCandidateRefresh(
+                [{ id: r.candidate_id, name: r.candidate_name, linkedin: r.linkedIn }],
+                "Resignation Table"
+            );
+            if (res.success) toast.success(`Refresh started for ${r.candidate_name}`);
+            else toast.error("Refresh failed: " + res.error);
+        } finally {
+            setRefreshingId(null);
+        }
+    };
+
+    // Exports exactly what the table is showing (current filters/search applied), as .xlsx
+    // like the other recent exports (Pre-Screen, Salary Benchmark, JR report).
+    const exportXLSX = () => {
+        const rows = filteredRecords.map((r: any) => ({
+            jr_id: r.jr_id || '',
+            position: r.position || '',
+            candidate_id: r.candidate_id || '',
+            candidate_name: r.candidate_name || '',
+            bu: r.bu || '',
+            sub_bu: r.sub_bu || '',
+            start_date: r.hire_date || '',
+            resign_date: r.resign_date || '',
+            yos: r.hire_date && r.resign_date ? calculateYoS(r.hire_date, r.resign_date) : '',
+            resignation_reason: r.resignation_reason || r.resignation_reason_test || '',
+            company_destination: r.company_destination || '',
+            new_position: r.new_position || '',
+            tracking_status: r.tracking_status || '',
+            resign_note: r.resign_note || '',
+            linkedin: r.linkedIn || '',
+        }));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = [10, 34, 12, 26, 8, 8, 12, 12, 8, 24, 26, 28, 14, 40, 40].map(wch => ({ wch }));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Resignations");
+        XLSX.writeFile(wb, `resignations-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    };
 
     const router = useRouter();
 
@@ -160,7 +210,6 @@ export default function ResignationsPage() {
                         toMonth={toMonth}
                         onFromChange={setFromMonth}
                         onToChange={setToMonth}
-                        yearOnly
                     />
 
                     <div className="relative w-full md:w-80">
@@ -172,6 +221,10 @@ export default function ResignationsPage() {
                             className="pl-10 h-12 bg-white border-slate-200 rounded-2xl shadow-sm focus:ring-primary/20 transition-all font-medium"
                         />
                     </div>
+
+                    <Button variant="outline" className="h-12 rounded-2xl" disabled={filteredRecords.length === 0} onClick={exportXLSX}>
+                        <FileDown className="mr-2 h-4 w-4" /> Export Excel
+                    </Button>
                 </div>
             </div>
 
@@ -429,7 +482,19 @@ export default function ResignationsPage() {
                                                 </p>
                                             </div>
                                         </TableCell>
-                                        <TableCell className="pr-8 text-right">
+                                        <TableCell className="pr-8 text-right whitespace-nowrap">
+                                            <Button
+                                                variant="outline"
+                                                size="icon"
+                                                title={r.linkedIn ? "Refresh LinkedIn profile" : "No LinkedIn URL on profile"}
+                                                disabled={!r.linkedIn || !r.candidate_id || refreshingId === r.employment_record_id}
+                                                onClick={() => refreshProfile(r)}
+                                                className="mr-2 border-slate-200 text-slate-500 hover:text-sky-700 hover:border-sky-200 hover:bg-sky-50 rounded-xl transition-all h-8 w-8"
+                                            >
+                                                {refreshingId === r.employment_record_id
+                                                    ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                    : <Linkedin className="w-3.5 h-3.5" />}
+                                            </Button>
                                             <Button
                                                 variant="outline"
                                                 size="icon"

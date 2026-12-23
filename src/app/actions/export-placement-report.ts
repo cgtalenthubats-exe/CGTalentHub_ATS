@@ -47,12 +47,19 @@ type PlacementRec = {
     bu: string;
     sub_bu: string;
     candidate_name: string;
-    hire_date: string;
+    hire_date: string; // Start Date — cost saving is counted by this
+    sign_date?: string | null; // Sign Date — placement KPI is counted by this
     hiring_status: string;
     outsource_fee_20_percent: number;
     job_grade: number | null;
     annual_salary: number;
 };
+
+// Same rule as the dashboard (PlacementTab): KPI follows Sign Date, falling back to
+// Start Date for records where Sign Date hasn't been filled in yet.
+function kpiDate(r: PlacementRec): string | null {
+    return r.sign_date || r.hire_date || null;
+}
 
 type JRRec = {
     jr_id: string;
@@ -245,7 +252,8 @@ async function recolorChartLabelsInPptx(buffer: Buffer, chartLabelSets: string[]
 // ── Slide 1: Overview ─────────────────────────────────────────────────────────
 async function addPlacementOverviewSlide(
     pptx: PptxGenJS,
-    placements: PlacementRec[],
+    placements: PlacementRec[],      // filtered by Sign Date year -> counts
+    costPlacements: PlacementRec[],  // filtered by Start Date year -> cost saving
     jrs: JRRec[],
     params: { selectedBU: string[]; selectedYear: string[]; selectedStatus: string }
 ): Promise<string[][]> {
@@ -284,7 +292,7 @@ async function addPlacementOverviewSlide(
     const KPI_H   = 0.90;
     const KPI_GAP = 0.08;
     const KPI_W   = (SLIDE_W - MARGIN * 2 - KPI_GAP * 2) / 3; // ≈ 4.27"
-    const totalSaving = placements.reduce((s, r) => s + r.outsource_fee_20_percent, 0);
+    const totalSaving = costPlacements.reduce((s, r) => s + r.outsource_fee_20_percent, 0);
 
     const kpis = [
         { label: "Total Search (JR)", value: String(jrs.length), bg: C.indigo700, circle: "4f46e5" },
@@ -315,7 +323,8 @@ async function addPlacementOverviewSlide(
 
     // ── Data prep ─────────────────────────────────────────────────────────────
     const yearSet = new Set<number>();
-    placements.forEach(r => { const y = parseYear(r.hire_date); if (y) yearSet.add(y); });
+    placements.forEach(r => { const y = parseYear(kpiDate(r)); if (y) yearSet.add(y); });
+    costPlacements.forEach(r => { const y = parseYear(r.hire_date); if (y) yearSet.add(y); });
     jrs.forEach(r => { const y = parseYear(r.request_date); if (y) yearSet.add(y); });
     const yearList = Array.from(yearSet).sort((a, b) => b - a);
 
@@ -361,21 +370,24 @@ async function addPlacementOverviewSlide(
         }
     });
 
+    // Placement count: by Sign Date year
     placements.forEach(r => {
-        const y = parseYear(r.hire_date);
+        const y = parseYear(kpiDate(r));
         totalByBU[TOTAL_KEY].placement++;
-        totalByBU[TOTAL_KEY].saving += r.outsource_fee_20_percent;
-        if (r.bu && totalByBU[r.bu]) {
-            totalByBU[r.bu].placement++;
-            totalByBU[r.bu].saving += r.outsource_fee_20_percent;
-        }
+        if (r.bu && totalByBU[r.bu]) totalByBU[r.bu].placement++;
         if (y && byYear[y]) {
             byYear[y][TOTAL_KEY].placement++;
+            if (r.bu && byYear[y][r.bu]) byYear[y][r.bu].placement++;
+        }
+    });
+    // Cost saving: by Start Date year
+    costPlacements.forEach(r => {
+        const y = parseYear(r.hire_date);
+        totalByBU[TOTAL_KEY].saving += r.outsource_fee_20_percent;
+        if (r.bu && totalByBU[r.bu]) totalByBU[r.bu].saving += r.outsource_fee_20_percent;
+        if (y && byYear[y]) {
             byYear[y][TOTAL_KEY].saving += r.outsource_fee_20_percent;
-            if (r.bu && byYear[y][r.bu]) {
-                byYear[y][r.bu].placement++;
-                byYear[y][r.bu].saving += r.outsource_fee_20_percent;
-            }
+            if (r.bu && byYear[y][r.bu]) byYear[y][r.bu].saving += r.outsource_fee_20_percent;
         }
     });
 
@@ -673,7 +685,8 @@ const LIST_COLS = [
     { label: "Name",          w: 2.35 },
     { label: "Position",      w: 2.5  },
     { label: "BU",            w: 1.1  },
-    { label: "Hire Date",     w: 1.1  },
+    { label: "Sign Date",     w: 1.1  },
+    { label: "Start Date",    w: 1.1  },
     { label: "JG",            w: 0.5  },
     { label: "Annual Salary", w: 1.5  },
     { label: "Status",        w: 1.0  },
@@ -682,8 +695,10 @@ const LIST_COLS = [
 function addCandidateListSlides(pptx: PptxGenJS, placements: PlacementRec[]) {
     if (placements.length === 0) return;
 
+    // Newest first by the KPI date (Sign Date, falling back to Start Date) — the list is
+    // filtered by that same date, so the order matches what the year filter selected.
     const sorted = [...placements].sort((a, b) =>
-        (b.hire_date || "").localeCompare(a.hire_date || "")
+        (kpiDate(b) || "").localeCompare(kpiDate(a) || "")
     );
     const totalPages = Math.ceil(sorted.length / LIST_PAGE_SIZE);
 
@@ -733,6 +748,7 @@ function addCandidateListSlides(pptx: PptxGenJS, placements: PlacementRec[]) {
                 { v: p.candidate_name || "-",                        align: "left"   as const },
                 { v: p.position || "-",                              align: "left"   as const },
                 { v: p.bu || "-",                                    align: "left"   as const },
+                { v: p.sign_date ? fmtDate(p.sign_date) : "-",       align: "center" as const },
                 { v: fmtDate(p.hire_date),                           align: "center" as const },
                 { v: p.job_grade != null ? `JG${p.job_grade}` : "-", align: "center" as const },
                 { v: fmtSalary(p.annual_salary),                     align: "right"  as const },
@@ -835,7 +851,9 @@ async function addPlacementProfileCardsSlides(pptx: PptxGenJS, cards: PlacementC
             const fields: { label: string; value: string }[] = [
                 { label: "Position",    value: c.position || "-" },
                 { label: "Client",      value: client || "-" },
-                { label: "Hire Date",   value: fmtDate(c.hire_date) },
+                // One line for both dates so the info block keeps its 6-line height
+                // (a 7th line would run into the badge row pinned below the photo).
+                { label: "Sign / Start", value: `${c.sign_date ? fmtDate(c.sign_date) : "-"}  /  ${fmtDate(c.hire_date)}` },
                 { label: "Nationality", value: c.nationality || "-" },
                 { label: "Age",         value: c.age != null ? `${c.age}` : "-" },
                 { label: "Education",   value: c.education || "-" },
@@ -912,7 +930,7 @@ export async function generatePlacementReportPPTX(params: {
     const [erRes, jrRes] = await Promise.all([
         supabase
             .from("employment_record")
-            .select("jr_id, candidate_id, position, bu, sub_bu, candidate_name, hire_date, hiring_status, outsource_fee_20_percent, job_grade, annual_salary"),
+            .select("jr_id, candidate_id, position, bu, sub_bu, candidate_name, hire_date, sign_date, hiring_status, outsource_fee_20_percent, job_grade, annual_salary"),
         supabase
             .from("job_requisitions")
             .select("jr_id, bu, sub_bu, request_date"),
@@ -987,14 +1005,20 @@ export async function generatePlacementReportPPTX(params: {
     }));
     const rawJRs: JRRec[] = (jrRes.data || []);
 
-    const filteredPlacements = rawPlacements.filter(r => {
+    const basePlacements = rawPlacements.filter(r => {
         if (selectedBU.length > 0 && !selectedBU.includes(r.bu)) return false;
         if (selectedSubBU.length > 0 && !selectedSubBU.includes(r.sub_bu)) return false;
-        const y = parseYear(r.hire_date);
-        if (selectedYear.length > 0 && (!y || !selectedYear.includes(y.toString()))) return false;
         if (selectedStatus !== "all" && r.hiring_status !== selectedStatus) return false;
         return true;
     });
+    const inSelectedYear = (dateStr: string | null) => {
+        if (selectedYear.length === 0) return true;
+        const y = parseYear(dateStr);
+        return !!y && selectedYear.includes(y.toString());
+    };
+    // KPI / candidate list: by Sign Date.  Cost saving: by Start Date.  (Matches PlacementTab.)
+    const filteredPlacements = basePlacements.filter(r => inSelectedYear(kpiDate(r)));
+    const costPlacements = basePlacements.filter(r => inSelectedYear(r.hire_date));
 
     const filteredJRs = rawJRs.filter(r => {
         if (selectedBU.length > 0 && !selectedBU.includes(r.bu)) return false;
@@ -1023,7 +1047,7 @@ export async function generatePlacementReportPPTX(params: {
         };
     });
 
-    const chartLabelSets = await addPlacementOverviewSlide(pptx, filteredPlacements, filteredJRs, {
+    const chartLabelSets = await addPlacementOverviewSlide(pptx, filteredPlacements, costPlacements, filteredJRs, {
         selectedBU, selectedYear, selectedStatus,
     });
     addCandidateListSlides(pptx, filteredPlacements);

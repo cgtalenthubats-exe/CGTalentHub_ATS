@@ -99,6 +99,7 @@ export type DirectoryUpload = {
     resolved_group: string
     resolved_industry: string | null
     aging_bucket: AgingBucket
+    ex_central_count: number
 }
 
 function resolveAgingBucket(modifyDate: string | null): AgingBucket {
@@ -126,6 +127,27 @@ export async function fetchOrgDirectoryUploads(): Promise<DirectoryUpload[]> {
 
     const companyIds = [...new Set((uploads || []).map((u: any) => u.company_id).filter(Boolean))]
 
+    // Ex-Central people placed in each org chart (candidate_status tag) — drives the directory badge
+    const exCentralPerUpload = new Map<string, number>()
+    const { data: exCentralProfiles } = await supabase
+        .from('Candidate Profile')
+        .select('candidate_id')
+        .contains('candidate_status', ['Ex-Central'])
+    const exCentralIds = (exCentralProfiles || []).map((p: any) => p.candidate_id)
+    if (exCentralIds.length > 0) {
+        const { data: exNodes } = await supabase
+            .from('all_org_nodes')
+            .select('upload_id, matched_candidate_id')
+            .in('matched_candidate_id', exCentralIds)
+        const seen = new Set<string>()
+        for (const n of exNodes || []) {
+            const key = `${n.upload_id}|${n.matched_candidate_id}`
+            if (seen.has(key)) continue
+            seen.add(key)
+            exCentralPerUpload.set(n.upload_id, (exCentralPerUpload.get(n.upload_id) || 0) + 1)
+        }
+    }
+
     const [{ data: companies }, { data: industryGroups }] = await Promise.all([
         companyIds.length > 0
             ? supabase.from('company_master').select('company_id, group, industry').in('company_id', companyIds)
@@ -150,6 +172,7 @@ export async function fetchOrgDirectoryUploads(): Promise<DirectoryUpload[]> {
             resolved_group: resolvedGroup,
             resolved_industry: industry,
             aging_bucket: resolveAgingBucket(u.modify_date),
+            ex_central_count: exCentralPerUpload.get(String(u.upload_id)) || 0,
         } as DirectoryUpload
     })
 }

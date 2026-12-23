@@ -7,6 +7,9 @@ declare module 'd3-org-chart' {
         parentNodeId(fn: (d: T) => string | undefined): this
         nodeWidth(fn: (d: any) => number): this
         nodeHeight(fn: (d: any) => number): this
+        layout(value: 'top' | 'left' | 'right' | 'bottom'): this
+        layoutBindings(): any
+        layoutBindings(value: any): this
         compact(value: boolean): this
         compactMarginPair(fn: (d: any) => number): this
         compactMarginBetween(fn: (d: any) => number): this
