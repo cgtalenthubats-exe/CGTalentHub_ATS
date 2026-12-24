@@ -379,7 +379,7 @@ export const listJrs = {
     },
     handler: async (a: { search?: string; bu?: string; sub_bu?: string; active_only: boolean; limit: number; offset: number }) => {
         let q = db.from("job_requisitions")
-            .select("jr_id,position_jr,bu,sub_bu,jr_type,is_active,request_date,closed_date,create_by,budget_min,budget_max,jr_note", { count: "exact" })
+            .select("jr_id,position_jr,bu,sub_bu,jr_type,is_active,request_date,closed_date,create_by,budget_min,budget_max,jr_note,critical_focus", { count: "exact" })
             .order("jr_number", { ascending: false })
             .range(a.offset, a.offset + a.limit - 1);
         if (a.search) {

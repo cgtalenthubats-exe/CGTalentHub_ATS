@@ -68,6 +68,7 @@ function mapRowsToJRs(data: any[]): JobRequisition[] {
         feedback_file: row.feedback_file || "",
         closed_date: row.closed_date || null,
         jr_note: row.jr_note || null,
+        critical_focus: row.critical_focus || null,
         budget_min: toBudget(row.budget_min),
         budget_max: toBudget(row.budget_max),
         budget_note: row.budget_note || null,
@@ -187,6 +188,7 @@ export async function getRequisition(id: string): Promise<JobRequisition | null>
         feedback_file: row.feedback_file || "",
         closed_date: row.closed_date || null,
         jr_note: row.jr_note || null,
+        critical_focus: row.critical_focus || null,
         budget_min: toBudget(row.budget_min),
         budget_max: toBudget(row.budget_max),
         budget_note: row.budget_note || null,
@@ -293,6 +295,18 @@ export async function updateJRNote(jrId: string, note: string): Promise<{ succes
     return { success: true };
 }
 
+// JR priority flag (critical_focus) — quick-edit from JR Table / Pending Tasks, no n8n webhook.
+export async function updateJRCriticalFocus(jrId: string, value: 'Critical role' | null): Promise<{ success: boolean; error?: string }> {
+    const supabase = adminAuthClient;
+    const { error } = await (supabase
+        .from('job_requisitions') as any)
+        .update({ critical_focus: value })
+        .eq('jr_id', jrId);
+
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+}
+
 export async function updateJobRequisition(jrId: string, data: any, isFileUpdated: boolean = false): Promise<{ success: boolean; data?: JobRequisition; error?: string }> {
     const supabase = adminAuthClient;
 
@@ -361,6 +375,7 @@ export async function updateJobRequisition(jrId: string, data: any, isFileUpdate
                 feedback_file: updatedData.feedback_file || "",
                 closed_date: updatedData.closed_date || null,
                 jr_note: updatedData.jr_note || null,
+                critical_focus: updatedData.critical_focus || null,
                 budget_min: toBudget(updatedData.budget_min),
                 budget_max: toBudget(updatedData.budget_max),
                 budget_note: updatedData.budget_note || null,

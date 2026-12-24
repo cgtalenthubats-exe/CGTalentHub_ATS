@@ -40,7 +40,7 @@ export async function getPendingJRs() {
         const client = adminAuthClient as any;
         const { data, error } = await client
             .from('job_requisitions')
-            .select('jr_id, position_jr, bu, sub_bu, created_at, request_date, last_refreshed_at')
+            .select('jr_id, position_jr, bu, sub_bu, created_at, request_date, last_refreshed_at, critical_focus')
             .order('created_at', { ascending: false });
 
         if (error) throw error;

@@ -22,6 +22,7 @@ export interface JobRequisition {
     feedback_file?: string;
     closed_date?: string | null; // Set automatically when is_active transitions to 'Closed'; freezes JR aging
     jr_note?: string | null;
+    critical_focus?: 'Critical role' | null; // JR priority flag (NULL = normal)
     // Monthly basic-salary budget in THB (job_requisitions.budget_min/max/note). Also editable from the
     // Salary Benchmark tab; entered here at create/edit time so it's on the JR from the start.
     budget_min?: number | null;

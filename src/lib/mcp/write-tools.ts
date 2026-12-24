@@ -113,7 +113,7 @@ export const updateJr = {
     config: {
         title: "Update a job requisition",
         description:
-            "Change fields of an existing JR (position, BU, JD, note, budget, is_active Active/Inactive/Closed …). " +
+            "Change fields of an existing JR (position, BU, JD, note, budget, critical_focus 'Critical role'/null, is_active Active/Inactive/Closed …). " +
             "Uses the same save as the web page (closed_date handled, n8n update webhook fires). confirm=false shows a before/after diff.",
         inputSchema: z.object({
             jr_id: z.string(),
@@ -127,6 +127,7 @@ export const updateJr = {
                     request_date: z.string(),
                     job_description: z.string(),
                     jr_note: z.string(),
+                    critical_focus: z.enum(["Critical role"]).nullable(),
                     is_active: z.enum(["Active", "Inactive", "Closed"]),
                     budget_min: z.number().nullable(),
                     budget_max: z.number().nullable(),
@@ -146,7 +147,7 @@ export const updateJr = {
             if (!Object.keys(d).length) return ok({ preview: true, message: "Nothing would change — values are already the same." });
             if (!confirm) return ok({ preview: true, jr_id, changes: d, next: "Show this to the user; call again with confirm=true after they approve." });
 
-            const { jr_note, ...rest } = changes;
+            const { jr_note, critical_focus, ...rest } = changes;
             if (Object.keys(rest).length) {
                 // The web save writes every field, so send the full current row merged with the changes.
                 const res = await updateJobRequisition(jr_id, { ...before, ...rest });
@@ -155,6 +156,10 @@ export const updateJr = {
             if (jr_note !== undefined) {
                 const { error: e2 } = await db.from("job_requisitions").update({ jr_note }).eq("jr_id", jr_id);
                 if (e2) throw new Error(e2.message);
+            }
+            if (critical_focus !== undefined) {
+                const { error: e3 } = await db.from("job_requisitions").update({ critical_focus }).eq("jr_id", jr_id);
+                if (e3) throw new Error(e3.message);
             }
             await audit({ tool: "update_jr", action: "write", target_table: "job_requisitions", params: { jr_id, changes }, affected_rows: 1, before_data: before });
             return ok({ updated: true, jr_id, changes: d, by: actor.label });

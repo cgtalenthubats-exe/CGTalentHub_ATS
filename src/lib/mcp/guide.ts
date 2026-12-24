@@ -103,6 +103,7 @@ View **candidate_internal_resolved** — internal_status Active / Ex-Central per
 ## Job requisitions & pipeline
 **job_requisitions** — jr_id PK text 'JR000270', position_jr, bu, sub_bu, jr_type ('New'|'Replacement'),
 is_active ('Active'|'Inactive'|'Closed'), request_date, closed_date, job_description, jr_note, create_by,
+critical_focus (NULL = normal | 'Critical role' = priority JR, flagged by recruiters on JR Table / Pending Tasks),
 budget_min / budget_max / budget_note (client budget), jr_number (sort key).
 **jr_candidates** — a candidate inside a JR. jr_candidate_id bigint PK, jr_id, candidate_id, list_type, rank,
 added_by, time_stamp, head_recruit_feedback / head_recruit_note (comments only — NOT the status),

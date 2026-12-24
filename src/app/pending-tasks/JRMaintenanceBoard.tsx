@@ -4,13 +4,14 @@ import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RefreshCw, MapPin, Building, Calendar, AlertTriangle, Search, ExternalLink, ArrowUpDown, ArrowUp, ArrowDown, Briefcase, Layers, ClipboardList, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
+import { RefreshCw, MapPin, Building, Calendar, AlertTriangle, Search, ExternalLink, ArrowUpDown, ArrowUp, ArrowDown, Briefcase, Layers, ClipboardList, CheckCircle2, ChevronDown, ChevronUp, AlertCircle } from "lucide-react";
 import { getPendingJRs, refreshJRCandidates, getStaleJRCandidates } from "@/app/actions/pending-tasks-actions";
 import { AgingCandidateTable } from "@/components/reports/AgingCandidateTable";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
+import { JRCriticalFocusBadge, CRITICAL_FOCUS_FILTER_OPTIONS, matchesCriticalFilter } from "@/components/jr-critical-focus-badge";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -44,6 +45,7 @@ export default function JRMaintenanceBoard() {
     const [selectedSubBUs, setSelectedSubBUs] = useState<string[]>([]);
     const [selectedPositions, setSelectedPositions] = useState<string[]>([]);
     const [selectedAging, setSelectedAging] = useState<string[]>([]);
+    const [selectedCritical, setSelectedCritical] = useState<string[]>([]);
     const [confirmJr, setConfirmJr] = useState<any | null>(null);
     // Expandable "over 6 months" candidate list per JR (fetched lazily, cached until reload/refresh)
     const [expandedJrId, setExpandedJrId] = useState<string | null>(null);
@@ -103,6 +105,10 @@ export default function JRMaintenanceBoard() {
             filtered = filtered.filter(jr => selectedPositions.includes(jr.position_jr));
         }
 
+        if (selectedCritical.length > 0) {
+            filtered = filtered.filter(jr => matchesCriticalFilter(jr.critical_focus, selectedCritical));
+        }
+
         if (selectedAging.length > 0) {
             filtered = filtered.filter(jr => {
                 const isOver6 = jr.agingMonths >= 6;
@@ -123,7 +129,7 @@ export default function JRMaintenanceBoard() {
         }
 
         setFilteredJrs(filtered);
-    }, [searchTerm, jrs, selectedBUs, selectedSubBUs, selectedPositions, selectedAging]);
+    }, [searchTerm, jrs, selectedBUs, selectedSubBUs, selectedPositions, selectedAging, selectedCritical]);
 
     const toggleBU = (val: string) => {
         setSelectedBUs(prev => prev.includes(val) ? prev.filter(x => x !== val) : [...prev, val]);
@@ -137,6 +143,10 @@ export default function JRMaintenanceBoard() {
         setSelectedPositions(prev => prev.includes(val) ? prev.filter(x => x !== val) : [...prev, val]);
     };
 
+    const toggleCritical = (val: string) => {
+        setSelectedCritical(prev => prev.includes(val) ? prev.filter(x => x !== val) : [...prev, val]);
+    };
+
     const toggleAging = (val: string) => {
         setSelectedAging(prev => prev.includes(val) ? prev.filter(x => x !== val) : [...prev, val]);
     };
@@ -147,6 +157,7 @@ export default function JRMaintenanceBoard() {
         if (selectedBUs.length > 0 && !selectedBUs.includes(jr.bu)) return false;
         if (selectedSubBUs.length > 0 && !selectedSubBUs.includes(jr.sub_bu)) return false;
         if (selectedPositions.length > 0 && !selectedPositions.includes(jr.position_jr)) return false;
+        if (!matchesCriticalFilter(jr.critical_focus, selectedCritical)) return false;
         if (searchTerm) {
             const term = searchTerm.toLowerCase();
             const matches =
@@ -171,6 +182,10 @@ export default function JRMaintenanceBoard() {
     };
 
     const sortedJrs = [...filteredJrs].sort((a, b) => {
+        // Critical role JRs always first, then the chosen sort
+        const critA = a.critical_focus === 'Critical role' ? 0 : 1;
+        const critB = b.critical_focus === 'Critical role' ? 0 : 1;
+        if (critA !== critB) return critA - critB;
         if (!sortConfig) return 0;
         const { key, direction } = sortConfig;
         
@@ -310,6 +325,13 @@ export default function JRMaintenanceBoard() {
                         onChange={toggleSubBU}
                     />
                     <FilterMultiSelect
+                        label="Critical Focus"
+                        icon={AlertCircle}
+                        options={CRITICAL_FOCUS_FILTER_OPTIONS}
+                        selected={selectedCritical}
+                        onChange={toggleCritical}
+                    />
+                    <FilterMultiSelect
                         label="Aging"
                         icon={AlertTriangle}
                         options={["Over 6 Months", "Under 6 Months"]}
@@ -335,6 +357,7 @@ export default function JRMaintenanceBoard() {
                                 <th className="p-4 font-black uppercase tracking-widest min-w-[120px] cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => handleSort('jr_id')}>
                                     JR Number <SortIcon columnKey="jr_id" />
                                 </th>
+                                <th className="p-4 font-black uppercase tracking-widest whitespace-nowrap">Critical Focus</th>
                                 <th className="p-4 font-black uppercase tracking-widest min-w-[200px] cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => handleSort('position_jr')}>
                                     Position <SortIcon columnKey="position_jr" />
                                 </th>
@@ -368,6 +391,13 @@ export default function JRMaintenanceBoard() {
                                                 {jr.jr_id}
                                                 <ExternalLink className="h-3 w-3 opacity-50" />
                                             </Link>
+                                        </td>
+                                        <td className="p-4">
+                                            <JRCriticalFocusBadge
+                                                jrId={jr.jr_id}
+                                                value={jr.critical_focus}
+                                                onChange={(next) => setJrs(prev => prev.map(j => j.jr_id === jr.jr_id ? { ...j, critical_focus: next } : j))}
+                                            />
                                         </td>
                                         <td className="p-4">
                                             <div className="font-bold text-slate-800 text-sm leading-tight">{jr.position_jr}</div>
@@ -448,7 +478,7 @@ export default function JRMaintenanceBoard() {
                                     </tr>
                                     {isExpanded && (
                                         <tr className="bg-slate-50/60">
-                                            <td colSpan={7} className="p-4">
+                                            <td colSpan={8} className="p-4">
                                                 <div className="mb-3 text-[10px] font-black uppercase tracking-widest text-amber-600">
                                                     {jr.jr_id} · candidates with profile over 6 months
                                                     {staleByJr[jr.jr_id] ? ` (${staleByJr[jr.jr_id].length})` : ""}
@@ -466,7 +496,7 @@ export default function JRMaintenanceBoard() {
                             })}
                             {filteredJrs.length === 0 && (
                                 <tr>
-                                    <td colSpan={7} className="p-12 text-center text-slate-400 font-bold uppercase tracking-widest">
+                                    <td colSpan={8} className="p-12 text-center text-slate-400 font-bold uppercase tracking-widest">
                                         {searchTerm ? "No results match your search" : "No pending job requisitions found"}
                                     </td>
                                 </tr>

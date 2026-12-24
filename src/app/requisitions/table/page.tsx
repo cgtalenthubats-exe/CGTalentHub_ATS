@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, Plus, Users, Clock, Briefcase, Filter, TrendingUp, ArrowUpDown, Copy, MoreHorizontal, FileText, CheckSquare, Square, Trophy, Trash2, Edit, Activity, ChevronDown, ChevronUp, ChevronRight, Loader2, StickyNote } from "lucide-react";
+import { Search, Plus, Users, Clock, Briefcase, Filter, TrendingUp, ArrowUpDown, Copy, MoreHorizontal, FileText, CheckSquare, Square, Trophy, Trash2, Edit, Activity, ChevronDown, ChevronUp, ChevronRight, Loader2, StickyNote, AlertCircle } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn, getJRAgingDays } from "@/lib/utils";
 import {
@@ -17,6 +17,7 @@ import {
 import { FilterMultiSelect } from "@/components/ui/filter-multi-select";
 import { ActiveFilterChips } from "@/components/ui/active-filter-chips";
 import { JRNoteDialog } from "@/components/jr-note-dialog";
+import { JRCriticalFocusBadge, CRITICAL_FOCUS_FILTER_OPTIONS, matchesCriticalFilter } from "@/components/jr-critical-focus-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { CreateJobRequisitionForm } from "@/components/create-jr-form";
@@ -182,6 +183,7 @@ export default function RequisitionsPage() {
     const [filterJrType, setFilterJrType] = useState<string[]>([]);
     const [filterIsActive, setFilterIsActive] = useState<string[]>([]);
     const [filterCreatedBy, setFilterCreatedBy] = useState<string[]>([]); // New Filter
+    const [filterCritical, setFilterCritical] = useState<string[]>([]);
     const [fromMonth, setFromMonth] = useState<string>(""); // YYYY-MM
     const [toMonth, setToMonth] = useState<string>("");     // YYYY-MM
 
@@ -308,13 +310,19 @@ export default function RequisitionsPage() {
             const requestMon = jr.opened_date ? jr.opened_date.slice(0, 7) : "";
             const mPeriod = (!fromMonth && !toMonth) || (requestMon && (!fromMonth || requestMon >= fromMonth) && (!toMonth || requestMon <= toMonth));
 
-            return mSearch && mPosition && mBu && mSubBu && mType && mActive && mCreator && mPeriod;
+            const mCritical = matchesCriticalFilter(jr.critical_focus, filterCritical);
+
+            return mSearch && mPosition && mBu && mSubBu && mType && mActive && mCreator && mPeriod && mCritical;
         });
-    }, [jrs, search, filterPosition, filterBu, filterSubBu, filterJrType, filterIsActive, filterCreatedBy, fromMonth, toMonth, userProfiles]);
+    }, [jrs, search, filterPosition, filterBu, filterSubBu, filterJrType, filterIsActive, filterCreatedBy, filterCritical, fromMonth, toMonth, userProfiles]);
 
     // Sorting Logic
     const sortedJrs = useMemo(() => {
         const sorted = [...filteredJrs].sort((a, b) => {
+            // Critical role JRs always first (like Top profile above Longlist), then the chosen sort
+            const critA = a.critical_focus === 'Critical role' ? 0 : 1;
+            const critB = b.critical_focus === 'Critical role' ? 0 : 1;
+            if (critA !== critB) return critA - critB;
             if (!sortConfig) return 0;
             const { key, direction } = sortConfig;
 
@@ -368,7 +376,7 @@ export default function RequisitionsPage() {
             candidateCountByJr[c.jr_id] = (candidateCountByJr[c.jr_id] || 0) + 1;
         });
 
-        const header = ['jr_id', 'position_jr', 'bu', 'sub_bu', 'request_date', 'create_by', 'created_at', 'candidate_count', 'status'];
+        const header = ['jr_id', 'position_jr', 'bu', 'sub_bu', 'request_date', 'create_by', 'created_at', 'candidate_count', 'status', 'critical_focus'];
         const rows = sortedJrs.map(jr => [
             jr.id,
             jr.job_title,
@@ -379,6 +387,7 @@ export default function RequisitionsPage() {
             formatDateDDMMYYYY(jr.created_at),
             candidateCountByJr[jr.id] || 0,
             jr.is_active || 'Active',
+            jr.critical_focus || '',
         ]);
 
         const csvContent = [header, ...rows]
@@ -621,7 +630,7 @@ export default function RequisitionsPage() {
         }
     };
 
-    const COL_SPAN = 14;
+    const COL_SPAN = 15;
 
     return (
         <div className="mx-auto p-6 space-y-8 min-h-screen bg-slate-50/50 w-full max-w-[95%]">
@@ -895,6 +904,13 @@ export default function RequisitionsPage() {
                                 onChange={(v: string) => toggle(filterIsActive, v, setFilterIsActive)}
                                 icon={TrendingUp}
                             />
+                            <FilterMultiSelect
+                                label="Critical Focus"
+                                options={CRITICAL_FOCUS_FILTER_OPTIONS}
+                                selected={filterCritical}
+                                onChange={(v: string) => toggle(filterCritical, v, setFilterCritical)}
+                                icon={AlertCircle}
+                            />
                             <MonthRangePicker
                                 fromMonth={fromMonth}
                                 toMonth={toMonth}
@@ -910,12 +926,13 @@ export default function RequisitionsPage() {
                             { label: "Created By", values: filterCreatedBy, onRemove: v => toggle(filterCreatedBy, v, setFilterCreatedBy) },
                             { label: "JR Type", values: filterJrType, onRemove: v => toggle(filterJrType, v, setFilterJrType) },
                             { label: "Status", values: filterIsActive, onRemove: v => toggle(filterIsActive, v, setFilterIsActive) },
+                            { label: "Critical Focus", values: filterCritical, onRemove: v => toggle(filterCritical, v, setFilterCritical) },
                         ]} />
                         {/* Clear Filters Button */}
-                        {(filterPosition.length > 0 || filterBu.length > 0 || filterSubBu.length > 0 || filterJrType.length > 0 || filterIsActive.length > 0 || filterCreatedBy.length > 0 || fromMonth || toMonth) && (
+                        {(filterPosition.length > 0 || filterBu.length > 0 || filterSubBu.length > 0 || filterJrType.length > 0 || filterIsActive.length > 0 || filterCreatedBy.length > 0 || filterCritical.length > 0 || fromMonth || toMonth) && (
                             <div className="flex justify-end">
                                 <Button variant="ghost" size="sm" onClick={() => {
-                                    setFilterPosition([]); setFilterBu([]); setFilterSubBu([]); setFilterJrType([]); setFilterIsActive([]); setFilterCreatedBy([]); setSearch("");
+                                    setFilterPosition([]); setFilterBu([]); setFilterSubBu([]); setFilterJrType([]); setFilterIsActive([]); setFilterCreatedBy([]); setFilterCritical([]); setSearch("");
                                     setFromMonth(""); setToMonth("");
                                     setSelectedJrIds(new Set());
                                 }} className="text-destructive h-8 px-2">
@@ -947,6 +964,7 @@ export default function RequisitionsPage() {
                                     <th className="h-14 px-4 text-left align-middle font-medium text-muted-foreground">Candidates</th>
                                     <SortableHeader label="Type" sortKey="jr_type" currentSort={sortConfig} onSort={requestSort} />
                                     <SortableHeader label="Status" sortKey="is_active" currentSort={sortConfig} onSort={requestSort} />
+                                    <th className="h-14 px-4 text-left align-middle font-medium text-muted-foreground whitespace-nowrap">Critical Focus</th>
                                     <th className="h-14 px-4 text-left align-middle font-medium text-muted-foreground">Aging</th>
                                     <th className="h-14 px-4 text-left align-middle font-medium text-muted-foreground">Note</th>
                                     <th className="h-14 px-4 text-right align-middle font-medium text-muted-foreground">Action</th>
@@ -1034,6 +1052,13 @@ export default function RequisitionsPage() {
                                                                 ))}
                                                             </select>
                                                         )}
+                                                    </td>
+                                                    <td className="p-4">
+                                                        <JRCriticalFocusBadge
+                                                            jrId={jr.id}
+                                                            value={jr.critical_focus}
+                                                            onChange={(next) => setJrs(prev => prev.map(j => j.id === jr.id ? { ...j, critical_focus: next } : j))}
+                                                        />
                                                     </td>
                                                     <td className="p-4">
                                                         {(() => {
