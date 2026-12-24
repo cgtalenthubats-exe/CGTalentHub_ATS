@@ -38,7 +38,7 @@ export function generateJDPdfBuffer(meta: JDPdfMeta, jobDescription: string): Pr
             console.error("Failed to load NotoSans font for JD PDF — falling back to Helvetica:", e);
         }
 
-        doc.fontSize(9).fillColor("#6366f1").text("CG TALENT HUB — JOB DESCRIPTION", { characterSpacing: 1 });
+        doc.fontSize(9).fillColor("#6366f1").text("CG-ERS — JOB DESCRIPTION", { characterSpacing: 1 });
         doc.moveDown(0.6);
         doc.fontSize(20).fillColor("#0f172a").text(meta.title || meta.jrId);
         doc.moveDown(0.3);

@@ -1336,7 +1336,7 @@ export async function fetchOrgChartData(uploadId: string) {
                     matchStatus = 'mismatch_position'
                 }
             } else {
-                // No current exp data in ATS
+                // No current exp data in CG-ERS
                 matchStatus = n.linkedin ? 'n8n_processing' : 'unmapped'
             }
         }
@@ -1450,7 +1450,7 @@ export async function addUnmappedCandidateToOrgChart(uploadId: string, candidate
             upload_id: uploadId,
             matched_candidate_id: candidateId,
             name: name,
-            title: title || 'Added from ATS',
+            title: title || 'Added from CG-ERS',
             parent_name: null, // Puts them at the root level of the diagram
             linkedin: linkedin || null
         })

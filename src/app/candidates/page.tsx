@@ -232,7 +232,7 @@ export default function CandidatesMenuPage() {
                     title="Internal Candidates"
                     icon={UserCheck}
                     color="bg-indigo-500"
-                    description="CG Group employees placed through CG Talent Hub"
+                    description="CG Group employees placed through CG-ERS"
                     onClick={() => router.push('/internal')}
                 />
 

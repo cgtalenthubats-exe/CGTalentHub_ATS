@@ -328,7 +328,7 @@ function StatusBadge({ node }: { node: RawOrgNode }) {
                     <div className="space-y-2">
                         <p className="text-xs font-bold text-rose-600">{isNotMatch ? 'Marked as Not a Match' : 'Company Mismatch Detected'}</p>
                         <div className="grid grid-cols-2 gap-2 text-[10px]">
-                            <div className="text-slate-400">ATS Profile:</div>
+                            <div className="text-slate-400">CG-ERS Profile:</div>
                             <div className="font-bold text-rose-700">{current?.company || 'N/A'}</div>
                         </div>
                     </div>
@@ -352,7 +352,7 @@ function StatusBadge({ node }: { node: RawOrgNode }) {
                         <div className="grid grid-cols-2 gap-2 text-[10px]">
                             <div className="text-slate-400">Expected:</div>
                             <div className="font-bold text-slate-700">{node.title || 'N/A'}</div>
-                            <div className="text-slate-400">Actual (ATS):</div>
+                            <div className="text-slate-400">Actual (CG-ERS):</div>
                             <div className="font-bold text-amber-700">{current?.position || 'N/A'}</div>
                         </div>
                     </div>

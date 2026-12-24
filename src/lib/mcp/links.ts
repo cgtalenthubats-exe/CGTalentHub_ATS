@@ -1,7 +1,7 @@
 import { currentActor } from "./context";
 
 /**
- * Deep links into the ATS web app. Single source of truth for the URL patterns
+ * Deep links into the CG-ERS web app. Single source of truth for the URL patterns
  * (same ones the app itself uses — see candidate-list, requisitions/manage, org-chart-v2).
  * The origin comes from the request that reached /api/mcp, so previews and prod each link to themselves.
  */

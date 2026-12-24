@@ -139,7 +139,7 @@ function addCoverSlide(pptx: PptxGenJS, jrId: string, jrTitle: string, total: nu
     slide.background = { color: C.slate900 };
     slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.1, h: "100%", fill: { color: C.indigo } });
 
-    slide.addText("CG TALENT HUB", {
+    slide.addText("CG-ERS", {
         x: 0.35, y: 0.3, w: 5, h: 0.35, fontSize: 9, bold: true, color: C.indigo, charSpacing: 4,
     });
     slide.addText("AI Assessment Report", {
@@ -1397,8 +1397,8 @@ export async function generateAssessmentPPTX(
 
     const pptx = new PptxGenJS();
     pptx.layout  = "LAYOUT_WIDE";
-    pptx.author  = "CG Talent Hub";
-    pptx.company = "CG Talent Hub";
+    pptx.author  = "CG-ERS";
+    pptx.company = "CG-ERS";
     pptx.subject = `AI Assessment — ${title}`;
     pptx.title   = `${jrId} Assessment Report`;
 
@@ -1615,8 +1615,8 @@ export async function generateSearchPPTX(
 
     const pptx = new PptxGenJS();
     pptx.layout  = "LAYOUT_WIDE";
-    pptx.author  = "CG Talent Hub";
-    pptx.company = "CG Talent Hub";
+    pptx.author  = "CG-ERS";
+    pptx.company = "CG-ERS";
     pptx.subject = `AI Search — ${queryTitle}`;
     pptx.title   = `Search Report — ${jobId}`;
 
@@ -1732,7 +1732,7 @@ function addChatMatrixCoverSlide(pptx: PptxGenJS, jrId: string, title: string, d
     const slide = pptx.addSlide();
     slide.background = { color: C.slate900 };
     slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.1, h: "100%", fill: { color: C.indigo } });
-    slide.addText("CG TALENT HUB", { x: 0.3, y: 1.8, w: 12.7, h: 0.4, fontSize: 10, bold: true, color: C.indigo, charSpacing: 4 });
+    slide.addText("CG-ERS", { x: 0.3, y: 1.8, w: 12.7, h: 0.4, fontSize: 10, bold: true, color: C.indigo, charSpacing: 4 });
     slide.addText("Competency Evaluation Matrix", { x: 0.3, y: 2.3, w: 12.7, h: 0.9, fontSize: 34, bold: true, color: C.white });
     slide.addText(title, { x: 0.3, y: 3.3, w: 12.7, h: 0.5, fontSize: 16, color: "94a3b8" });
     slide.addShape(pptx.ShapeType.line, { x: 0.3, y: 4.0, w: 3.0, h: 0, line: { color: C.indigo, width: 1.5 } });
@@ -1809,8 +1809,8 @@ export async function generateChatMatrixPPTX(
 
     const pptx = new PptxGenJS();
     pptx.layout  = "LAYOUT_WIDE";
-    pptx.author  = "CG Talent Hub";
-    pptx.company = "CG Talent Hub";
+    pptx.author  = "CG-ERS";
+    pptx.company = "CG-ERS";
     pptx.subject = `Competency Matrix — ${title}`;
     pptx.title   = `${jrId} Competency Matrix`;
 

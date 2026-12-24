@@ -68,7 +68,7 @@ export function VerificationDialog({
                     <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/50">
                         <div className="grid grid-cols-2 divide-x divide-slate-200 border-b border-slate-200 bg-slate-100/50">
                             <div className="p-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">OrgChart Data</div>
-                            <div className="p-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">ATS / Database Data</div>
+                            <div className="p-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">CG-ERS / Database Data</div>
                         </div>
 
                         {/* Company Row */}
@@ -115,7 +115,7 @@ export function VerificationDialog({
                                 isPositionMismatch ? "bg-amber-50/50" : ""
                             )}>
                                 <span className="text-[10px] text-slate-400 flex items-center gap-1 uppercase font-bold">
-                                    <Briefcase size={10} /> ATS Experience
+                                    <Briefcase size={10} /> CG-ERS Experience
                                 </span>
                                 <div className="flex items-center gap-2 min-w-0">
                                     <span className={cn(
@@ -151,7 +151,7 @@ export function VerificationDialog({
                                 <div className="space-y-1">
                                     <p className="text-xs font-bold text-amber-800 uppercase">Position Refinement</p>
                                     <p className="text-xs text-amber-700 leading-relaxed">
-                                        The candidate works at the correct company, but their position in ATS is <strong>&quot;{current?.position}&quot;</strong>. Should we verify them as a match for <strong>&quot;{node.title}&quot;</strong>?
+                                        The candidate works at the correct company, but their position in CG-ERS is <strong>&quot;{current?.position}&quot;</strong>. Should we verify them as a match for <strong>&quot;{node.title}&quot;</strong>?
                                     </p>
                                 </div>
                             </>

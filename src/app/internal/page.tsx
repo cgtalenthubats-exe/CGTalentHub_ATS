@@ -190,7 +190,7 @@ export default function InternalCandidatePage() {
                         </div>
                         <div>
                             <h1 className="text-2xl font-black text-slate-800 dark:text-slate-100">Internal Candidates</h1>
-                            <p className="text-sm text-slate-500 font-medium">CG Group employees — tracked by CG Talent Hub</p>
+                            <p className="text-sm text-slate-500 font-medium">CG Group employees — tracked by CG-ERS</p>
                         </div>
                     </div>
                     {mainTab === 'people' && (

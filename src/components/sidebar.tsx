@@ -59,9 +59,9 @@ export function Sidebar() {
                 {!collapsed && (
                     <div className="ml-3 flex flex-col">
                         <span className="font-bold text-sm tracking-wide bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
-                            CG TALENT HUB
+                            CG-ERS
                         </span>
-                        <span className="text-[10px] text-slate-500 font-medium">ATS Platform</span>
+                        <span className="text-[10px] text-slate-500 font-medium">v3.1</span>
                     </div>
                 )}
             </div>

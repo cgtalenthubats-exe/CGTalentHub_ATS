@@ -179,7 +179,7 @@ export function NotificationCenter() {
                 
                 <div className="p-4 bg-slate-50 dark:bg-slate-800/30 border-t border-slate-100 dark:border-slate-800 text-center">
                     <p className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-400">
-                        CG Talent Hub Notification Center
+                        CG-ERS Notification Center
                     </p>
                 </div>
             </PopoverContent>
